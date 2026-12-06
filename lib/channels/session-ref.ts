@@ -29,7 +29,9 @@ export type ChannelSessionRef =
    */
   | { provider: "webchat"; webchat_public_key: string }
   /** WhatsApp hospedado na Stevo (migration 9601): endereça pelo id da instância lá. */
-  | { provider: "stevo"; stevo_instance_id: string };
+  | { provider: "stevo"; stevo_instance_id: string }
+  /** Instagram/Messenger diretos (migration 9603): a conta que recebe (IG ou Página). */
+  | { provider: "meta_social"; meta_social_account_id: string };
 
 /**
  * Colunas que um `select` do PostgREST precisa trazer para `resolveSessionRef`
@@ -37,7 +39,7 @@ export type ChannelSessionRef =
  * nomeia coluna de provider, e ela some da feature junto com a decisão.
  */
 export const CHANNEL_SESSION_REF_COLUMNS =
-  "provider, waha_session_name, meta_phone_number_id, zernio_account_id, datafy_phone_number_id, telegram_bot_id, webchat_public_key, stevo_instance_id";
+  "provider, waha_session_name, meta_phone_number_id, zernio_account_id, datafy_phone_number_id, telegram_bot_id, webchat_public_key, stevo_instance_id, meta_social_account_id";
 
 export function resolveSessionRef(session: ChannelSessionRef): string {
   switch (session.provider) {
@@ -60,6 +62,8 @@ export function resolveSessionRef(session: ChannelSessionRef): string {
     // O id (uuid) da instância na Stevo — o que a API de Gestão endereça.
     case "stevo":
       return session.stevo_instance_id;
+    case "meta_social":
+      return session.meta_social_account_id;
     // O `accountId` que o provider devolve ao conectar a WABA. NÃO é o
     // phone_number_id da Meta: quem intermedeia guarda o número por dentro e
     // endereça pelo id dele. Mandar o id da Meta aqui responde 404.

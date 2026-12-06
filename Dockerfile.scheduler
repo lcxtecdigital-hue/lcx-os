@@ -7,7 +7,7 @@
 # deveria ser offline. Doutrina: docs/doctrine/packaging.md, invariante 1.
 FROM alpine:3.20
 
-LABEL org.opencontainers.image.source="https://github.com/lcxtecdigital-hue/DeskcommCRM" \
+LABEL org.opencontainers.image.source="https://github.com/lcxtecdigital-hue/lcx-os" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.title="DeskcommCRM scheduler"
 

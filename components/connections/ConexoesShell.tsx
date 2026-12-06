@@ -3,6 +3,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import { RedesDiretasClient } from "./RedesDiretasClient";
 import { RedesSociaisClient } from "./RedesSociaisClient";
 import { CanalBotClient } from "./CanalBotClient";
 import { CanalChatClient } from "./CanalChatClient";
@@ -176,7 +177,7 @@ export function ConexoesShell({
       <TabsContent value="telefonia" className="mt-0">
         <TelefoniaClient podeCriarAgente={podeCriarAgenteDeVoz} />
       </TabsContent>
-      <TabsContent value="sociais" className="mt-0"><RedesSociaisClient /></TabsContent>
+      <TabsContent value="sociais" className="mt-0 flex flex-col gap-6"><RedesDiretasClient /><RedesSociaisClient /></TabsContent>
 
       <TabsContent value="voz" className="mt-0">
         <CanalVozClient wacallsConfigured={wacallsConfigured} />

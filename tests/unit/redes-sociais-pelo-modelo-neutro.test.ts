@@ -160,6 +160,8 @@ describe("CONTROLE: os canais que já existiam continuam declarados", () => {
       // O chat no site (Spec 36) manda texto livre na conversa, sem telefone.
       "webchat",
       "stevo",
+      // Instagram/Messenger diretos pela Meta (9603): rede social sem telefone.
+      "meta_social",
     ]);
     for (const provider of PROVIDERS_DE_MENSAGEM) {
       const caps = capabilitiesOf(provider);

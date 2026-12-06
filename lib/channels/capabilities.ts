@@ -309,6 +309,30 @@ export const CHANNEL_CAPABILITIES: Record<ProviderDeMensagem, ChannelCapabilitie
     reportaConversao: false,
     marcaLidasPorMensagem: false,
   },
+  /**
+   * Instagram e Messenger pela conexão DIRETA com a Meta. Mesmas regras da
+   * plataforma que o canal social intermediado: só responde dentro de 24 h da
+   * última mensagem da pessoa (`freeformOutsideWindow: false`), sem modelo de
+   * WhatsApp, sem risco de banimento por aparelho. Nota de voz `none` até ser
+   * medida neste transporte.
+   */
+  meta_social: {
+    freeformOutsideWindow: false,
+    requiresTemplates: false,
+    canManageTemplates: false,
+    banRisk: false,
+    minIntervalMs: 1000,
+    voiceNote: "none",
+    groups: "none",
+    costPerMessage: false,
+    alteraMensagemEnviada: false,
+    podeReagir: false,
+    transmissao: false,
+    phonebook: false,
+    statusUpdates: false,
+    reportaConversao: false,
+    marcaLidasPorMensagem: false,
+  },
 };
 
 /**
@@ -346,6 +370,13 @@ export const CHANNEL_PROVIDER_WACALLS: ChannelProvider = "wacalls";
 export const CHANNEL_PROVIDER_TELEGRAM: ChannelProvider = "telegram";
 /** WhatsApp por QR hospedado na Stevo — canal de telefone, entrada pelo webhook de conta. */
 export const CHANNEL_PROVIDER_STEVO: ChannelProvider = "stevo";
+/** Instagram e Messenger diretos pela Meta — rede social, sem telefone. */
+export const CHANNEL_PROVIDER_META_SOCIAL: ChannelProvider = "meta_social";
+
+/** A conexão é de REDE SOCIAL (Instagram, Messenger…), intermediada ou direta? */
+export function ehConexaoDeRedeSocial(provider: string | null | undefined): boolean {
+  return provider === CHANNEL_PROVIDER_SOCIAL || provider === CHANNEL_PROVIDER_META_SOCIAL;
+}
 
 /**
  * O provider em que o NÚMERO é a conexão: pareado por QR, a linha só vira
@@ -419,6 +450,8 @@ export const PROVIDERS_DE_MENSAGEM = [
   "webchat",
   // WhatsApp por QR hospedado na Stevo: conversa e disca (entra em PROVIDERS_DE_TELEFONE).
   "stevo",
+  // Instagram/Messenger diretos: conversa, mas não disca (fora de PROVIDERS_DE_TELEFONE).
+  "meta_social",
 ] as const satisfies readonly ProviderDeMensagem[];
 
 /**
@@ -447,7 +480,7 @@ export const PROVIDERS_DE_TELEFONE = [
   "zernio",
   "datafy",
   "stevo",
-] as const satisfies readonly Exclude<(typeof PROVIDERS_DE_MENSAGEM)[number], "zernio_social" | "telegram" | "webchat">[];
+] as const satisfies readonly Exclude<(typeof PROVIDERS_DE_MENSAGEM)[number], "zernio_social" | "telegram" | "webchat" | "meta_social">[];
 
 /**
  * `true` quando a linha de `channel_sessions` é um canal de mensagem.

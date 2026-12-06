@@ -310,6 +310,11 @@ export const PUBLIC_PATHS: RegExp[] = [
   // dois nomes de propósito: `/^\/legal/` deixaria qualquer sub-path futuro
   // nascer público de carona.
   /^\/legal\/(terms|privacy)$/,
+  // Instagram/Messenger diretos pela Meta: a volta do login chega de
+  // facebook.com sem o cookie Strict (quem a amarra é o estado assinado), e o
+  // webhook, a desautorização e o pedido de exclusão vêm do servidor da Meta,
+  // autenticados pela assinatura do App Secret DENTRO de cada rota.
+  /^\/api\/v1\/meta-social\/(retorno|webhook|desautorizou|exclusao-de-dados)$/,
 ];
 
 export function isPublicPath(pathname: string): boolean {

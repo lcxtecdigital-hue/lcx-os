@@ -1006,6 +1006,11 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "endpoint da Bot API do Telegram (canal nativo do #3440): é para onde `lib/channels/bot/credentials.ts` envia `sendMessage` e registra o webhook. Endpoint padrão fixo de propósito — instalação que não configura nada tem de funcionar —, com override por TELEGRAM_API_BASE_URL para a prova em tela.",
   },
+  "www.facebook.com": {
+    categoria: "FORNECEDOR",
+    motivo:
+      "janela de login da Meta (`/dialog/oauth`) do Instagram e do Messenger diretos: `lib/channels/meta-social/login.ts` monta a URL com o `config_id` do app da instalação. É o endereço que a Meta documenta para o Login do Facebook para Empresas.",
+  },
   "openapi.stevo.chat": {
     categoria: "FORNECEDOR",
     motivo:

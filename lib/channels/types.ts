@@ -41,7 +41,13 @@ export type ChannelProvider =
    * oficial do canal por QR, sem contêiner nesta instalação: o motor roda lá e
    * a conversa entra pelo webhook de conta assinado. Ver `./adapters/stevo.ts`.
    */
-  | "stevo";
+  | "stevo"
+  /**
+   * Instagram e Messenger pela conexão DIRETA com a Meta (login unificado do app
+   * da instalação). Sem telefone: endereça pelo id da pessoa na rede. Ver
+   * `./adapters/meta-social.ts` e `./meta-social/`.
+   */
+  | "meta_social";
 
 /**
  * Os providers que transportam MENSAGEM — o subconjunto sobre o qual a matriz

@@ -182,6 +182,25 @@ const LEITURAS_LEGITIMAS: ReadonlyArray<{
       "Não há organização conhecida antes desta consulta — é ela que a " +
       "descobre, como a busca pela conta do canal intermediado logo acima.",
   },
+  {
+    arquivo: "lib/channels/meta-social/connect.ts",
+    funcao: "contaEmUso",
+    filtros: ["provider", "meta_social_account_id", "archived_at"],
+    motivo:
+      "Mesma pergunta da instância hospedada, para a conta do Instagram/Página: " +
+      "'já atende por OUTRA conexão ativa?', ANTES de gravar. Só sai o id e a " +
+      "organização da linha, para pular a conta de outra empresa. Filtrar por " +
+      "organization_id responderia 'livre' e duas caixas receberiam a mesma conta.",
+  },
+  {
+    arquivo: "lib/channels/meta-social/connect.ts",
+    funcao: "receberWebhookDireto",
+    filtros: ["provider", "meta_social_account_id", "archived_at"],
+    motivo:
+      "Webhook ÚNICO do app da instalação: a conta do evento (`entry.id`), lida " +
+      "só DEPOIS de a assinatura do App Secret conferir, é o que descobre a " +
+      "organização. Não há organização conhecida antes desta consulta.",
+  },
 ];
 
 /** A consulta é EXATAMENTE a declarada (arquivo + função + conjunto de filtros)? */

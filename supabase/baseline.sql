@@ -9603,7 +9603,11 @@ alter table public.channel_sessions
   add column if not exists stevo_instance_id text,
   -- (migration 9602) conexão por instância: servidor SM v2 e API key cifrada.
   add column if not exists stevo_server_url text,
-  add column if not exists stevo_instance_token_encrypted bytea;
+  add column if not exists stevo_instance_token_encrypted bytea,
+  -- (migration 9603) Instagram/Messenger diretos pela Meta: conta, Página e token cifrado.
+  add column if not exists meta_social_account_id text,
+  add column if not exists meta_social_page_id text,
+  add column if not exists meta_social_token_encrypted bytea;
 
 create or replace function public.fn_webchat_origens_validas(origens text[])
 returns boolean
@@ -9637,7 +9641,7 @@ alter table public.channel_sessions
   -- (9342) somados AQUI — UM bloco só por constraint (não duplicar drop+add
   -- por migration).
   -- 'webchat' (9471, chat no site) somado aqui também.
-  check (provider = any (array['waha'::text, 'meta_cloud'::text, 'zernio'::text, 'wacalls'::text, 'zernio_social'::text, 'datafy'::text, 'telegram'::text, 'webchat'::text, 'stevo'::text]));
+  check (provider = any (array['waha'::text, 'meta_cloud'::text, 'zernio'::text, 'wacalls'::text, 'zernio_social'::text, 'datafy'::text, 'telegram'::text, 'webchat'::text, 'stevo'::text, 'meta_social'::text]));
 end
 $x$;
 
@@ -9660,7 +9664,9 @@ alter table public.channel_sessions
     -- Chat no site (9471): endereça pela chave pública do widget.
     (provider = 'webchat'    and webchat_public_key   is not null) or
     -- Stevo (9601): endereça pelo id da instância na Stevo.
-    (provider = 'stevo'      and stevo_instance_id    is not null)
+    (provider = 'stevo'      and stevo_instance_id    is not null) or
+    -- Instagram/Messenger diretos (9603): endereça pela conta que recebe.
+    (provider = 'meta_social' and meta_social_account_id is not null)
   );
 end
 $x$;
@@ -14864,7 +14870,9 @@ alter table public.webhook_events_log
     -- (medido na prova de tela). O corpo do update não carrega o token.
     'telegram',
     -- (migration 9601) o webhook de conta da Stevo, arquivado como os demais.
-    'stevo'
+    'stevo',
+    -- (migration 9603) o webhook do app da Meta para Instagram/Messenger diretos.
+    'meta_social'
   ));
 
 -- ---- a marca da instalação sai do .env e vai para o banco (migration 0155) ----
@@ -83217,6 +83225,11 @@ create unique index if not exists channel_sessions_stevo_instance_id_ativa_uniqu
   on public.channel_sessions (stevo_instance_id)
   where archived_at is null and stevo_instance_id is not null;
 
+-- Instagram/Messenger diretos (migration 9603): uma conta, uma conexão ativa.
+create unique index if not exists channel_sessions_meta_social_account_ativa_unique
+  on public.channel_sessions (meta_social_account_id)
+  where archived_at is null and meta_social_account_id is not null;
+
 -- Uma conexão de chat ATIVA por organização. Sem isto, dois POST simultâneos passam pela
 -- checagem da rota e criam duas caixas de entrada para a mesma empresa.
 create unique index if not exists channel_sessions_webchat_org_ativa_unique
@@ -93002,7 +93015,10 @@ end $followup_daily_cap$;
 -- depois dela; não cria função, então pode.
 alter table public.platform_meta_app
   add column if not exists app_id text,
-  add column if not exists config_id text;
+  add column if not exists config_id text,
+  -- (migration 9603) configurações do login unificado para Instagram e Messenger.
+  add column if not exists social_instagram_config_id text,
+  add column if not exists social_messenger_config_id text;
 -- ---- lembrete de cada degrau pode sair sem o link da reunião (migration 9479) ----
 -- Espelho de supabase/migrations/20261126012000_9479_lembrete_sem_link_por_degrau.sql.
 -- O porquê inteiro está no cabeçalho da migration. Coluna só, default '{}' =
