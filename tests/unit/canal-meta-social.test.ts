@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { corpoDoEnvio } from "@/lib/channels/adapters/meta-social";
 import { lerSignedRequest } from "@/lib/channels/meta-social-pedido-assinado";
-import { contasDaResposta, montarUrlDeLogin } from "@/lib/channels/meta-social/login";
+import { contasDaResposta, contasDoInstagramDaResposta, montarUrlDeLogin } from "@/lib/channels/meta-social/login";
 import { assinaturaConfere, traduzirWebhookDaMeta } from "@/lib/channels/meta-social/webhook";
 import { isPublicPath } from "@/lib/auth/public-paths";
 
@@ -42,6 +42,15 @@ describe("login unificado", () => {
     expect(contasDaResposta(resposta, "instagram")).toEqual([
       { rede: "instagram", contaId: "IG1", paginaId: "P1", tokenDaPagina: "tok1", nome: "clinica", usuario: "clinica" },
     ]);
+  });
+});
+
+describe("login unificado — Instagram sem Página", () => {
+  it("lê as contas compartilhadas e usa o id da conta e o token do usuário de sistema", () => {
+    expect(contasDoInstagramDaResposta({ data: [{ id: "IG7", username: "lcxdigital" }, { username: "sem-id" }] }, "SUAT")).toEqual([
+      { rede: "instagram", contaId: "IG7", paginaId: "IG7", tokenDaPagina: "SUAT", nome: "lcxdigital", usuario: "lcxdigital" },
+    ]);
+    expect(contasDoInstagramDaResposta(null, "SUAT")).toEqual([]);
   });
 });
 

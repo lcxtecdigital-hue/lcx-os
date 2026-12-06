@@ -105,19 +105,75 @@ export function contasDaResposta(resposta: unknown, rede: RedeDireta): ContaAuto
     }));
 }
 
+/**
+ * Lê `/me/assigned_instagram_accounts` — o Instagram no LOGIN UNIFICADO.
+ *
+ * No login unificado (apps novos da Meta) o Instagram NÃO passa pela Página:
+ * o token é do usuário de sistema da empresa do cliente, e as contas que ela
+ * compartilhou vêm aqui, sem Página nenhuma. O envio e a inscrição no webhook
+ * usam o id da conta do Instagram no caminho, com o MESMO token.
+ */
+export function contasDoInstagramDaResposta(resposta: unknown, token: string): ContaAutorizada[] {
+  const itens = (resposta as { data?: Array<{ id?: unknown; username?: unknown; name?: unknown }> } | null)?.data ?? [];
+  return itens
+    .filter((c) => typeof c?.id === "string" && c.id.length > 0)
+    .map((c) => {
+      const usuario = typeof c.username === "string" && c.username ? c.username : null;
+      return {
+        rede: "instagram" as const,
+        contaId: c.id as string,
+        paginaId: c.id as string,
+        tokenDaPagina: token,
+        nome: (typeof c.name === "string" && c.name) || usuario || "Instagram",
+        usuario,
+      };
+    });
+}
+
+async function listarTodasAsPaginas(args: { caminho: string; token: string; appSecret: string; fields: string }): Promise<unknown[]> {
+  const itens: unknown[] = [];
+  let depois: string | null = null;
+  // Até 10 páginas de 100: uma empresa não compartilha mais que isso num login.
+  for (let i = 0; i < 10; i++) {
+    const consulta: Record<string, string> = { fields: args.fields, limit: "100" };
+    if (depois) consulta.after = depois;
+    const r: { data?: unknown[]; paging?: { cursors?: { after?: string }; next?: string } } | null = await pedirAGraph({
+      metodo: "GET",
+      caminho: args.caminho,
+      token: args.token,
+      appSecret: args.appSecret,
+      consulta,
+    });
+    itens.push(...(r?.data ?? []));
+    depois = r?.paging?.next ? (r.paging.cursors?.after ?? null) : null;
+    if (!depois) break;
+  }
+  return itens;
+}
+
 export async function listarContasAutorizadas(args: {
   token: string;
   appSecret: string;
   rede: RedeDireta;
 }): Promise<ContaAutorizada[]> {
-  const resposta = await pedirAGraph({
-    metodo: "GET",
+  if (args.rede === "instagram") {
+    const unificado = await listarTodasAsPaginas({
+      caminho: "me/assigned_instagram_accounts",
+      token: args.token,
+      appSecret: args.appSecret,
+      fields: "id,username",
+    }).catch(() => [] as unknown[]);
+    const contas = contasDoInstagramDaResposta({ data: unificado }, args.token);
+    if (contas.length > 0) return contas;
+    // Apps antigos (Instagram vinculado a uma Página): o caminho pela Página.
+  }
+  const paginas = await listarTodasAsPaginas({
     caminho: "me/accounts",
     token: args.token,
     appSecret: args.appSecret,
-    consulta: { fields: "id,name,access_token,instagram_business_account{id,username,name}", limit: "100" },
-  });
-  return contasDaResposta(resposta, args.rede);
+    fields: "id,name,access_token,instagram_business_account{id,username,name}",
+  }).catch(() => [] as unknown[]);
+  return contasDaResposta({ data: paginas }, args.rede);
 }
 
 /** Inscreve a Página no webhook do app. Sem isto nenhuma mensagem chega. */
