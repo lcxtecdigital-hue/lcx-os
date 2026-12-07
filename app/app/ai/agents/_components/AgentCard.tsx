@@ -97,10 +97,17 @@ export function AgentCard({ agent, canWrite }: Props) {
           <dd className="font-mono">{agent.priority ?? "—"}</dd>
         </div>
       </dl>
-      <div className="mt-auto pt-2">
-        <Link href={`/app/ai/agents/${agent.id}`}>
+      <div className="mt-auto flex gap-2 pt-2">
+        {agent.channel !== "voice" && (
+          <Link href={`/app/ai/agents/${agent.id}/simples`} className="flex-1">
+            <Button size="sm" className="w-full">
+              {t("Configurar")}
+            </Button>
+          </Link>
+        )}
+        <Link href={`/app/ai/agents/${agent.id}`} className="flex-1">
           <Button variant="outline" size="sm" className="w-full">
-            {canWrite ? t("Editar") : t("Visualizar")}
+            {canWrite ? t("Modo avançado") : t("Visualizar")}
           </Button>
         </Link>
       </div>

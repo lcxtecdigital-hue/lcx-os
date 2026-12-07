@@ -27,6 +27,7 @@ import {
   type Finalidade,
   type Tom,
 } from "@/lib/ai/agents/basico/montar-instrucoes";
+import { TEMPOS_DE_RESPOSTA, TEMPO_DE_RESPOSTA_PADRAO_MS } from "@/lib/ai/agents/basico/opcoes";
 import { CODIGO_NOME_DE_AGENTE_EM_USO, NOME_DE_AGENTE_EM_USO } from "@/lib/ai/agents/nome-repetido";
 
 import { buildState, toVersionPayload } from "../../[id]/_components/AgentForm";
@@ -53,6 +54,14 @@ export function AssistenteBasico({ cerebro, canais }: Props) {
   const [finalidade, setFinalidade] = React.useState<Finalidade>("atendimento");
   const [tom, setTom] = React.useState<Tom>("normal");
   const [comportamento, setComportamento] = React.useState("");
+  const [tempoMs, setTempoMs] = React.useState<number>(TEMPO_DE_RESPOSTA_PADRAO_MS);
+  const rotuloDoTempo: Record<number, string> = {
+    0: t("Imediatamente"),
+    5000: t("5 segundos"),
+    10000: t("10 segundos"),
+    30000: t("30 segundos"),
+    60000: t("1 minuto"),
+  };
   const [canalId, setCanalId] = React.useState(canais.length === 1 ? canais[0]!.id : "");
   const [enviando, setEnviando] = React.useState(false);
   const [erroNoNome, setErroNoNome] = React.useState<string | null>(null);
@@ -120,6 +129,8 @@ export function AssistenteBasico({ cerebro, canais }: Props) {
         image_vision_enabled: false,
         // Respostas longas saem em mensagens menores, como no WhatsApp.
         split_messages: true,
+        // "Tempo de resposta": espera antes de responder, juntando mensagens seguidas.
+        inbound_debounce_ms: tempoMs,
       };
       const payload = {
         name: form.name,
@@ -146,11 +157,11 @@ export function AssistenteBasico({ cerebro, canais }: Props) {
       const publicado = await publishAgentAction(agent_id, version_id);
       if (!publicado.ok) {
         toast.error(t("O agente foi criado como rascunho, mas não pôde ser publicado. Confira os detalhes na próxima tela."));
-        router.push(`/app/ai/agents/${agent_id}`);
+        router.push(`/app/ai/agents/${agent_id}/simples`);
         return;
       }
       toast.success(t("Agente criado e publicado."));
-      router.push(`/app/ai/agents/${agent_id}`);
+      router.push(`/app/ai/agents/${agent_id}/simples`);
     } finally {
       setEnviando(false);
     }
@@ -252,6 +263,24 @@ export function AssistenteBasico({ cerebro, canais }: Props) {
                   </Button>
                 ))}
               </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="basico-tempo">{t("Tempo de resposta")}</Label>
+              <p className="text-xs text-muted-foreground">
+                {t("Quanto o agente espera antes de responder. Mensagens seguidas do cliente nesse tempo viram uma resposta só.")}
+              </p>
+              <select
+                id="basico-tempo"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-56"
+                value={String(tempoMs)}
+                onChange={(e) => setTempoMs(Number(e.target.value))}
+              >
+                {TEMPOS_DE_RESPOSTA.map((o) => (
+                  <option key={o.ms} value={String(o.ms)}>
+                    {rotuloDoTempo[o.ms]}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="basico-comportamento">{t("Como o agente deve se comportar (opcional)")}</Label>
