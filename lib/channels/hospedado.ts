@@ -17,3 +17,9 @@ export {
   type SessaoHospedada,
 } from "./stevo/connect";
 export { conectarInstanciaPorCredenciais, type DesfechoPorCredenciais } from "./stevo/connect";
+export {
+  criarEConectarInstancia,
+  liberarInstancia,
+  pareamentoDaConexao,
+  type EstadoDoPareamento,
+} from "./stevo/provisionar";

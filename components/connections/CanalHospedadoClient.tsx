@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -11,6 +11,9 @@ import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api/client";
 import { useT } from "@/hooks/i18n/useT";
 import { ChannelAiAccess } from "./ChannelAiAccess";
+import { PareamentoQr } from "./PareamentoQr";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Conectar um WhatsApp HOSPEDADO no provedor (o QR é lido no painel dele; o
@@ -55,8 +58,44 @@ export function CanalHospedadoClient() {
   const [servidor, setServidor] = useState("");
   const [chave, setChave] = useState("");
   const [ocupado, setOcupado] = useState<string | null>(null);
+  const [nomeNovo, setNomeNovo] = useState("");
+  const [pareando, setPareando] = useState<string | null>(null);
 
-  const carregar = () => qc.invalidateQueries({ queryKey: ["canal-hospedado"] });
+  const carregar = useCallback(() => qc.invalidateQueries({ queryKey: ["canal-hospedado"] }), [qc]);
+  const aoConectar = useCallback(() => {
+    setPareando(null);
+    void carregar();
+  }, [carregar]);
+
+  const criarNova = async () => {
+    setOcupado("nova");
+    try {
+      const r = await apiClient.post<{ data: { channel_session_id: string } }>(`${ROTA}/nova`, { nome: nomeNovo });
+      setNomeNovo("");
+      setPareando(r.data.channel_session_id);
+      await carregar();
+    } catch (e) {
+      toast.error(e instanceof Error ? t(e.message) : t("Não foi possível criar a instância."));
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  const apagar = async (id: string) => {
+    if (!window.confirm(t("Apagar a instância no provedor? O número sai do CRM e o slot fica livre."))) return;
+    setOcupado(id);
+    try {
+      await apiClient.delete(`${ROTA}/pareamento?id=${encodeURIComponent(id)}`);
+      await apiClient.delete(`/api/v1/channel-sessions/${id}`);
+      if (pareando === id) setPareando(null);
+      toast.success(t("Instância apagada e slot liberado."));
+      await carregar();
+    } catch (e) {
+      toast.error(e instanceof Error ? t(e.message) : t("Não foi possível apagar a instância."));
+    } finally {
+      setOcupado(null);
+    }
+  };
   const pronto = instancia.trim().length > 0 && servidor.trim().length > 0 && chave.trim().length > 0;
 
   const conectar = async () => {
@@ -118,18 +157,54 @@ export function CanalHospedadoClient() {
           </p>
         </div>
 
+        {estado?.configured && (
+          <div className="flex flex-col gap-2 rounded-md border border-dashed border-border p-3">
+            <p className="text-sm font-medium">{t("Conectar novo WhatsApp (QR Code aqui)")}</p>
+            <p className="text-xs text-muted-foreground">
+              {t("Cria uma instância nova na conta da instalação e mostra o QR Code nesta tela. Não precisa abrir o painel do provedor.")}
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                value={nomeNovo}
+                onChange={(e) => setNomeNovo(e.target.value)}
+                placeholder={t("Nome (ex.: Clínica Sorriso)")}
+                maxLength={60}
+                autoComplete="off"
+              />
+              <Button onClick={criarNova} disabled={ocupado !== null}>
+                {ocupado === "nova" ? t("Criando…") : t("Criar e mostrar QR Code")}
+              </Button>
+            </div>
+          </div>
+        )}
+
         {(estado?.connections ?? []).map((c) => (
           <div key={c.channel_session_id} className="flex flex-col gap-3 rounded-md border border-border bg-muted/40 p-3">
             <div className="flex items-center justify-between gap-3 text-sm">
               <div>
-                <p className="font-medium">{c.display_name ?? "—"}</p>
+                <p className="font-medium">{c.display_name ? c.display_name : "—"}</p>
                 <p className="text-xs text-muted-foreground">{c.phone_number ?? t("número ainda não pareado")}</p>
               </div>
               <div className="flex items-center gap-2">
                 {c.status === "WORKING" ? (
                   <Badge variant="secondary">{t("Conectado")}</Badge>
                 ) : (
-                  <Badge variant="outline">{t("Ler QR no provedor")}</Badge>
+                  <Badge variant="outline">{t("Aguardando QR Code")}</Badge>
+                )}
+                {c.status !== "WORKING" && c.instance_id && UUID.test(c.instance_id) && pareando !== c.channel_session_id && (
+                  <Button variant="outline" size="sm" onClick={() => setPareando(c.channel_session_id)}>
+                    {t("Mostrar QR Code")}
+                  </Button>
+                )}
+                {c.instance_id && UUID.test(c.instance_id) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => apagar(c.channel_session_id)}
+                    disabled={ocupado !== null}
+                  >
+                    {t("Apagar instância")}
+                  </Button>
                 )}
                 <Button
                   variant="outline"
@@ -141,6 +216,9 @@ export function CanalHospedadoClient() {
                 </Button>
               </div>
             </div>
+            {pareando === c.channel_session_id && c.status !== "WORKING" && (
+              <PareamentoQr conexaoId={c.channel_session_id} onConectado={aoConectar} />
+            )}
             {c.webhook_url && (
               <div className="flex flex-col gap-1">
                 <Label className="text-xs">{t("URL do webhook (já registrada na instância)")}</Label>
