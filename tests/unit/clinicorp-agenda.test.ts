@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  agoraNoFuso,
+  filtrarPelaRegra,
+  lerAgendamentos,
+  lerConfig,
+  lerHorariosLivres,
+  pacienteDaResposta,
+  somarMinutos,
+  telefoneParaClinicorp,
+} from "@/lib/clinicorp/agenda";
+import { escritaCabeNoTurno, ESCOPO_DAS_ESCRITAS } from "@/lib/ai/runtime/escopo-das-escritas";
+import { FERRAMENTAS_CLINICORP } from "@/lib/mcp/tools/catalogo/clinicorp";
+
+/** Agenda da Clinicorp: leitura tolerante da API e as regras da clínica. */
+describe("horários livres da Clinicorp", () => {
+  it("lê dias e horários, ignorando o que não reconhece, com o início sendo o menor horário do slot", () => {
+    const dias = lerHorariosLivres([
+      { date: 20261210, slots: [{ fromTime: "10:30", toTime: "10:00" }, { fromTime: "09:00", toTime: "09:30" }] },
+      { date: "20261209", slots: [{ fromTime: "14:00", toTime: "14:30" }, { fromTime: "xx" }] },
+      { date: "lixo", slots: [{ fromTime: "08:00" }] },
+      { date: 20261211, slots: [] },
+    ]);
+    expect(dias).toEqual([
+      { data: "2026-12-09", horarios: ["14:00"] },
+      { data: "2026-12-10", horarios: ["09:00", "10:00"] },
+    ]);
+    expect(lerHorariosLivres({ erro: true })).toEqual([]);
+  });
+
+  it("respeita a antecedência e a janela de dias da clínica", () => {
+    const dias = [
+      { data: "2026-12-09", horarios: ["09:00", "11:00", "15:00"] },
+      { data: "2026-12-10", horarios: ["08:00"] },
+      { data: "2026-12-30", horarios: ["08:00"] },
+    ];
+    expect(
+      filtrarPelaRegra(dias, { hojeData: "2026-12-09", agoraHora: "08:30", antecedenciaHoras: 2, ultimoDia: "2026-12-24" }),
+    ).toEqual([
+      { data: "2026-12-09", horarios: ["11:00", "15:00"] },
+      { data: "2026-12-10", horarios: ["08:00"] },
+    ]);
+    // Antecedência que passa da meia-noite pula para o dia seguinte.
+    expect(
+      filtrarPelaRegra(dias, { hojeData: "2026-12-09", agoraHora: "23:00", antecedenciaHoras: 8, ultimoDia: "2026-12-24" }),
+    ).toEqual([{ data: "2026-12-10", horarios: ["08:00"] }]);
+  });
+
+  it("calcula o fim pela duração e recusa virar o dia", () => {
+    expect(somarMinutos("14:00", 30)).toBe("14:30");
+    expect(somarMinutos("23:45", 30)).toBeNull();
+  });
+
+  it("hora local da clínica no fuso de São Paulo", () => {
+    expect(agoraNoFuso("America/Sao_Paulo", new Date("2026-12-09T12:00:00Z"))).toEqual({ data: "2026-12-09", hora: "09:00" });
+  });
+});
+
+describe("paciente e agendamentos", () => {
+  it("telefone E.164 vira o número que a clínica cadastra", () => {
+    expect(telefoneParaClinicorp("+5521999998888")).toBe("21999998888");
+    expect(telefoneParaClinicorp("+351912345678")).toBe("351912345678");
+    expect(telefoneParaClinicorp(null)).toBeNull();
+  });
+
+  it("lê o paciente da busca (objeto ou lista) e os agendamentos", () => {
+    expect(pacienteDaResposta({ PatientId: 42, Name: "Maria" })).toEqual({ id: 42, nome: "Maria" });
+    expect(pacienteDaResposta([{ PatientId: 7 }])).toEqual({ id: 7, nome: null });
+    expect(pacienteDaResposta({})).toBeNull();
+    expect(lerAgendamentos([{ id: 9, date: "2026-12-10T00:00:00Z", fromTime: "14:00", toTime: "14:30" }, { id: 0 }])).toEqual([
+      { id: 9, data: "2026-12-10", inicio: "14:00", fim: "14:30" },
+    ]);
+  });
+
+  it("configuração inválida volta ao padrão seguro (nenhum profissional = não agenda)", () => {
+    expect(lerConfig({ duracao_min: -1 })).toMatchObject({ profissionais: [], duracao_min: 30, antecedencia_horas: 2 });
+  });
+});
+
+describe("escopo das escritas do turno", () => {
+  it("as escritas da Clinicorp estão declaradas", () => {
+    for (const nome of ["crm_clinicorp_agendar", "crm_clinicorp_cancelar"]) {
+      expect(ESCOPO_DAS_ESCRITAS[nome]).toBeDefined();
+      expect(FERRAMENTAS_CLINICORP).toContain(nome);
+    }
+  });
+
+  it("cancelar exige id inteiro positivo (a pertença ao paciente é conferida no handler)", async () => {
+    const db = {} as never;
+    await expect(escritaCabeNoTurno(db, "org", "contato", "crm_clinicorp_cancelar", { agendamento_id: 12 })).resolves.toEqual({
+      permitido: true,
+    });
+    const recusa = await escritaCabeNoTurno(db, "org", "contato", "crm_clinicorp_cancelar", { agendamento_id: "12" });
+    expect(recusa.permitido).toBe(false);
+  });
+});

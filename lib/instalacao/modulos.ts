@@ -108,6 +108,10 @@ export const MODULOS_OPCIONAIS = [
   "agencias",
   "catalogo_por_feed",
   "amigo",
+  // Agenda da Clinicorp (sistema de clínicas): o agente consulta horários e
+  // agenda pela API REST deles. Por FLAG: a tabela da conexão existe em toda
+  // instalação, vazia; desligado, a tela e as ferramentas do agente somem.
+  "clinicorp",
 ] as const;
 export type ModuloOpcional = (typeof MODULOS_OPCIONAIS)[number];
 
@@ -145,6 +149,7 @@ export const MODULOS_OPCIONAIS_POR_FLAG = [
   "menu_de_atendimento",
   "agencias",
   "catalogo_por_feed",
+  "clinicorp",
 ] as const satisfies readonly ModuloOpcional[];
 
 /**
@@ -297,6 +302,9 @@ export const CHAVE_DO_MODULO: Record<(typeof MODULOS_OPCIONAIS_POR_FLAG)[number]
   // rota responde 404, a seção some da tela de Produtos e o cron não lê nenhuma
   // fonte — nem a de quem configurou antes de desligar (`sincronizarFontes`).
   catalogo_por_feed: "MODULO_CATALOGO_POR_FEED",
+  // Agenda da Clinicorp: desligado, `/app/integrations/clinicorp` responde 404 e
+  // as ferramentas `crm_clinicorp_*` saem do catálogo (`deModuloDesligado`).
+  clinicorp: "MODULO_CLINICORP",
 };
 
 const LIGADO = "ligado";

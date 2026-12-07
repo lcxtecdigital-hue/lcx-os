@@ -1,0 +1,271 @@
+"use client";
+/**
+ * Tela da integração Clinicorp: credencial (Usuário API + Token API), escolha
+ * da clínica e dos profissionais que o agente pode oferecer, duração da
+ * consulta, antecedência e janela de dias.
+ */
+import * as React from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { apiClient } from "@/lib/api/client";
+import type { ConfigClinicorp } from "@/lib/clinicorp/agenda";
+import type { EstadoDaConexao } from "@/lib/clinicorp/service";
+import { useT } from "@/hooks/i18n/useT";
+
+type Item = { id: number; nome: string };
+
+export function ClinicorpClient({ inicial, podeConfigurar }: { inicial: EstadoDaConexao; podeConfigurar: boolean }) {
+  const t = useT();
+  const [estado, setEstado] = React.useState(inicial);
+  const [config, setConfig] = React.useState<ConfigClinicorp>(inicial.config);
+  const [usuario, setUsuario] = React.useState(inicial.usuario ?? "");
+  const [token, setToken] = React.useState("");
+  const [clinicas, setClinicas] = React.useState<Item[]>([]);
+  const [profissionais, setProfissionais] = React.useState<Item[]>([]);
+  const [ocupado, setOcupado] = React.useState<string | null>(null);
+
+  const carregarListas = React.useCallback(async () => {
+    try {
+      const r = await apiClient.post<{ data: { clinicas: Item[]; profissionais: Item[] } }>("/api/v1/integrations/clinicorp", {
+        acao: "descobrir",
+      });
+      setClinicas(r.data.clinicas);
+      setProfissionais(r.data.profissionais);
+    } catch {
+      // Sem a lista, a tela segue com o que já está salvo.
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (inicial.conectada && podeConfigurar) void carregarListas();
+  }, [inicial.conectada, podeConfigurar, carregarListas]);
+
+  async function conectar() {
+    setOcupado("conectar");
+    try {
+      const r = await apiClient.post<{ data: { clinicas: Item[]; profissionais: Item[] } }>("/api/v1/integrations/clinicorp", {
+        acao: "conectar",
+        usuario,
+        token,
+      });
+      setClinicas(r.data.clinicas);
+      setProfissionais(r.data.profissionais);
+      setToken("");
+      const novo = await apiClient.get<{ data: EstadoDaConexao }>("/api/v1/integrations/clinicorp");
+      setEstado(novo.data);
+      setConfig(novo.data.config);
+      toast.success(t("Clinicorp conectada. Agora escolha os profissionais e salve a configuração."));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("Não foi possível conectar."));
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  async function salvar() {
+    setOcupado("salvar");
+    try {
+      await apiClient.put("/api/v1/integrations/clinicorp", { config });
+      toast.success(t("Configuração salva."));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("Não foi possível salvar."));
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  async function desconectar() {
+    setOcupado("desconectar");
+    try {
+      await apiClient.delete("/api/v1/integrations/clinicorp");
+      setEstado({ ...estado, conectada: false, usuario: null });
+      setClinicas([]);
+      setProfissionais([]);
+      toast.success(t("Clinicorp desconectada."));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("Não foi possível desconectar."));
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  function alternarProfissional(p: Item) {
+    const tem = config.profissionais.some((x) => x.id === p.id);
+    setConfig({
+      ...config,
+      profissionais: tem ? config.profissionais.filter((x) => x.id !== p.id) : [...config.profissionais, p],
+    });
+  }
+
+  const numero = (v: string, min: number, max: number) => Math.min(max, Math.max(min, Math.round(Number(v) || min)));
+  const listaDeProfissionais = profissionais.length > 0 ? profissionais : config.profissionais;
+
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">Clinicorp</h1>
+        <p className="text-sm text-muted-foreground">
+          {t("O agente de IA consulta os horários livres, cadastra o paciente e conclui o agendamento na agenda da clínica.")}
+        </p>
+      </div>
+
+      <Card className="space-y-3 p-5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold">{t("Conexão")}</h2>
+          <span className={`text-xs ${estado.conectada ? "text-emerald-600" : "text-muted-foreground"}`}>
+            {estado.conectada ? t("Conectada") : t("Não conectada")}
+          </span>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {t("Na Clinicorp: clique no seu nome → Gerenciar assinatura → Acesso externo e integrações → Integração via API. Ative a integração e copie o Usuário API e o Token API.")}
+        </p>
+        {podeConfigurar ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="clinicorp-usuario">{t("Usuário API")}</Label>
+                <Input id="clinicorp-usuario" value={usuario} onChange={(e) => setUsuario(e.target.value)} autoComplete="off" />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="clinicorp-token">{t("Token API")}</Label>
+                <Input
+                  id="clinicorp-token"
+                  type="password"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  placeholder={estado.conectada ? t("•••••• (já cadastrado)") : ""}
+                  autoComplete="new-password"
+                />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">{t("O token é guardado cifrado e não é mostrado de novo.")}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={!usuario.trim() || !token.trim() || ocupado !== null} onClick={() => void conectar()}>
+                {ocupado === "conectar" ? t("Testando…") : estado.conectada ? t("Trocar credencial e testar") : t("Conectar e testar")}
+              </Button>
+              {estado.conectada && (
+                <Button variant="outline" disabled={ocupado !== null} onClick={() => void desconectar()}>
+                  {t("Desconectar")}
+                </Button>
+              )}
+            </div>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t("Só quem administra a empresa altera esta integração.")}</p>
+        )}
+      </Card>
+
+      {estado.conectada && podeConfigurar && (
+        <Card className="space-y-4 p-5">
+          <h2 className="text-sm font-semibold">{t("Como o agente agenda")}</h2>
+
+          <div className="space-y-1">
+            <Label htmlFor="clinicorp-clinica">{t("Clínica")}</Label>
+            <select
+              id="clinicorp-clinica"
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              value={config.clinica_id ?? ""}
+              onChange={(e) => {
+                const c = clinicas.find((x) => x.id === Number(e.target.value));
+                setConfig({ ...config, clinica_id: c?.id ?? null, clinica_nome: c?.nome ?? null });
+              }}
+            >
+              <option value="">{t("Escolha a clínica")}</option>
+              {config.clinica_id && !clinicas.some((c) => c.id === config.clinica_id) && (
+                <option value={config.clinica_id}>{config.clinica_nome ?? config.clinica_id}</option>
+              )}
+              {clinicas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-2">
+            <Label>{t("Profissionais que o agente pode oferecer")}</Label>
+            {listaDeProfissionais.length === 0 ? (
+              <p className="text-xs text-muted-foreground">{t("Nenhum profissional encontrado na Clinicorp.")}</p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {listaDeProfissionais.map((p) => {
+                  const marcado = config.profissionais.some((x) => x.id === p.id);
+                  return (
+                    <label key={p.id} className="flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm">
+                      <input type="checkbox" checked={marcado} onChange={() => alternarProfissional(p)} />
+                      {p.nome}
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1">
+              <Label htmlFor="clinicorp-duracao">{t("Duração da consulta (min)")}</Label>
+              <Input
+                id="clinicorp-duracao"
+                type="number"
+                min={5}
+                max={480}
+                value={config.duracao_min}
+                onChange={(e) => setConfig({ ...config, duracao_min: numero(e.target.value, 5, 480) })}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="clinicorp-antecedencia">{t("Antecedência mínima (horas)")}</Label>
+              <Input
+                id="clinicorp-antecedencia"
+                type="number"
+                min={0}
+                max={168}
+                value={config.antecedencia_horas}
+                onChange={(e) => setConfig({ ...config, antecedencia_horas: numero(e.target.value, 0, 168) })}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="clinicorp-dias">{t("Oferecer até quantos dias à frente")}</Label>
+              <Input
+                id="clinicorp-dias"
+                type="number"
+                min={1}
+                max={90}
+                value={config.dias_a_frente}
+                onChange={(e) => setConfig({ ...config, dias_a_frente: numero(e.target.value, 1, 90) })}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="clinicorp-procedimento">{t("Procedimento gravado no agendamento (opcional)")}</Label>
+            <Input
+              id="clinicorp-procedimento"
+              maxLength={200}
+              value={config.procedimento ?? ""}
+              placeholder={t("Ex.: Avaliação")}
+              onChange={(e) => setConfig({ ...config, procedimento: e.target.value.trim() ? e.target.value : null })}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              {t("Depois de salvar, ligue \"Agendar pela Clinicorp\" na tela Configurar do agente.")}{" "}
+              <Link href="/app/ai/agents" className="underline">
+                {t("Ir para Agentes")}
+              </Link>
+            </p>
+            <Button disabled={ocupado !== null || !config.clinica_id} onClick={() => void salvar()}>
+              {ocupado === "salvar" ? t("Salvando…") : t("Salvar configuração")}
+            </Button>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

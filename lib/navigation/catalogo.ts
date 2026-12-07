@@ -850,6 +850,17 @@ export const NAV_CATALOG = [
     modulo: "amigo",
   },
   {
+    // Módulo opcional por flag: a porta só existe com `clinicorp` ligado.
+    href: "/app/integrations/clinicorp",
+    label: "Clinicorp",
+    description: "Ligue o agente de IA à agenda da Clinicorp: horários livres, paciente e agendamento.",
+    icon: "CalendarBlank",
+    group: "crm",
+    section: "O dia a dia da venda",
+    minRole: "agent",
+    modulo: "clinicorp",
+  },
+  {
     // Não tinha link nenhum no app inteiro: só se chegava digitando a URL.
     href: "/app/integrations/nuvemshop",
     label: "Nuvemshop",

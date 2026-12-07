@@ -38,6 +38,7 @@ import { allTools } from "@/lib/mcp/tools";
 const BASE = "linha de base, medida quando a cerca nasceu (2026-10-31)";
 /** Módulo opcional `amigo` (#4227): só entram no catálogo com o módulo instalado. */
 const AMIGO = "módulo amigo, fora do catálogo de quem não instalou";
+const CLINICORP = "módulo clinicorp, fora do catálogo de quem não ligou";
 /** Editar os assistentes de IA pelo ChatGPT: só admin, nunca montadas no turno do agente. */
 const EDITAR_ASSISTENTES = "editar assistentes (só admin, por aplicativo conectado); nunca montada no turno do agente";
 
@@ -216,6 +217,11 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
   "send_template": { tokens: 227, motivo: BASE },
   "schedule_followup (com negócio)": { tokens: 314, motivo: BASE },
   "crm_amigo_attendance_cancel": { tokens: 312, motivo: AMIGO },
+  "crm_clinicorp_profissionais": { tokens: 75, motivo: CLINICORP },
+  "crm_clinicorp_horarios_livres": { tokens: 241, motivo: CLINICORP },
+  "crm_clinicorp_meus_agendamentos": { tokens: 78, motivo: CLINICORP },
+  "crm_clinicorp_agendar": { tokens: 257, motivo: CLINICORP },
+  "crm_clinicorp_cancelar": { tokens: 134, motivo: CLINICORP },
   "crm_amigo_attendance_create": { tokens: 460, motivo: AMIGO },
   "crm_amigo_attendance_reschedule": { tokens: 595, motivo: AMIGO },
   "crm_amigo_attendance_status": { tokens: 315, motivo: AMIGO },
@@ -310,7 +316,8 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
 // concluir é `crm_update_task` com status), e +8 da descrição de `crm_delete_task`.
 // MEDIDO pelo próprio teste no head `fb76893fb4` + o conserto (2026-11-30), não
 // somado à mão: 48818.
-const TETO_TOTAL = 48818;
+// +785 das cinco ferramentas do módulo `clinicorp` (agenda externa), medidas na criação.
+const TETO_TOTAL = 49603;
 
 const VARIANTE = "schedule_followup (com negócio)";
 

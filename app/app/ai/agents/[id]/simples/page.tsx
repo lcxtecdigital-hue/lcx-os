@@ -6,6 +6,9 @@ import { listSelectableChannels } from "@/lib/channels/selectable";
 import { createClient } from "@/lib/supabase/server";
 import { escolherVersoesDaTela } from "@/lib/ai/agents/versoes-da-tela";
 import { fusoUtilizavel } from "@/lib/tempo/fusos";
+import { moduloLigado } from "@/lib/instalacao/modulos";
+import { estadoDaConexao } from "@/lib/clinicorp/service";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { AgentRow } from "@/hooks/ai/useAgent";
 import type { AgentVersionRow } from "@/hooks/ai/useAgentVersions";
 
@@ -59,9 +62,14 @@ export default async function ConfiguracoesSimplesPage({ params }: { params: Pro
   const { base } = escolherVersoesDaTela(versions, agent.published_version_id ?? null);
   if (!base) redirect(`/app/ai/agents/${id}`);
 
+  // "Agendar pela Clinicorp" só aparece com o módulo ligado e a conexão feita.
+  const clinicorp =
+    (await moduloLigado(createAdminClient(), "clinicorp")) && (await estadoDaConexao(activeOrg.orgId)).conectada;
+
   return (
     <div className="flex h-full flex-col gap-6 p-6">
       <ConfiguracoesSimples
+        clinicorpDisponivel={clinicorp}
         agent={agent}
         base={base}
         canais={canais}

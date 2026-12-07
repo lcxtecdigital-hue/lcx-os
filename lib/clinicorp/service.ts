@@ -1,0 +1,270 @@
+/**
+ * Clinicorp — conexão da organização e as operações que o agente e a tela usam.
+ *
+ * A credencial mora em `clinicorp_connections` (sem grant de sessão): só este
+ * arquivo lê e grava, com o cliente de serviço e SEMPRE filtrando pela
+ * organização que veio de fonte confiável (sessão ou contexto do turno).
+ */
+import { createAdminClient } from "@/lib/supabase/admin";
+import { decryptWebhookSecret, encryptWebhookSecret } from "@/lib/webhooks/secrets";
+
+import {
+  agoraNoFuso,
+  dataCompacta,
+  filtrarPelaRegra,
+  lerAgendamentos,
+  lerConfig,
+  lerHorariosLivres,
+  pacienteDaResposta,
+  somarDias,
+  somarMinutos,
+  telefoneParaClinicorp,
+  type ConfigClinicorp,
+  type DiaLivre,
+} from "./agenda";
+import { ErroClinicorp, pedirAClinicorp, type CredenciaisClinicorp } from "./transport";
+
+export const FUSO_DA_CLINICA_PADRAO = "America/Sao_Paulo";
+
+export interface ConexaoClinicorp {
+  creds: CredenciaisClinicorp;
+  subscriberId: string;
+  config: ConfigClinicorp;
+}
+
+/** Estado para a tela — nunca devolve o token. */
+export interface EstadoDaConexao {
+  conectada: boolean;
+  usuario: string | null;
+  status: string | null;
+  ultimoErro: string | null;
+  config: ConfigClinicorp;
+}
+
+export async function estadoDaConexao(organizationId: string): Promise<EstadoDaConexao> {
+  const { data } = await createAdminClient()
+    .from("clinicorp_connections")
+    .select("api_user, status, last_error, config")
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  const l = data as { api_user?: string; status?: string; last_error?: string | null; config?: unknown } | null;
+  return {
+    conectada: !!l,
+    usuario: l?.api_user ?? null,
+    status: l?.status ?? null,
+    ultimoErro: l?.last_error ?? null,
+    config: lerConfig(l?.config),
+  };
+}
+
+export async function carregarConexao(organizationId: string): Promise<ConexaoClinicorp | null> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("clinicorp_connections")
+    .select("api_user, api_token_encrypted, subscriber_id, config")
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  const l = data as { api_user?: string; api_token_encrypted?: unknown; subscriber_id?: string | null; config?: unknown } | null;
+  if (!l?.api_user || !l.api_token_encrypted || !l.subscriber_id) return null;
+  const token = await decryptWebhookSecret(admin, l.api_token_encrypted as string);
+  if (!token) return null;
+  return { creds: { usuario: l.api_user, token }, subscriberId: l.subscriber_id, config: lerConfig(l.config) };
+}
+
+export interface DescobertaDaConta {
+  subscriberId: string;
+  clinicas: Array<{ id: number; nome: string }>;
+  profissionais: Array<{ id: number; nome: string }>;
+}
+
+/** Testa a credencial e descobre assinante, clínicas e profissionais. */
+export async function descobrirConta(creds: CredenciaisClinicorp): Promise<DescobertaDaConta> {
+  const assinantes = await pedirAClinicorp<unknown>(creds, "GET", "group/list_subscribers");
+  const lista = Array.isArray(assinantes) ? assinantes : assinantes ? [assinantes] : [];
+  const subscriberId = lista
+    .map((a) => (a && typeof a === "object" ? (a as Record<string, unknown>).SubscriberBussinessUID : null))
+    .find((v): v is string => typeof v === "string" && v.length > 0);
+  if (!subscriberId) throw new ErroClinicorp(200, "sem_assinante");
+
+  const [clinicasBruto, profBruto] = await Promise.all([
+    pedirAClinicorp<unknown>(creds, "GET", "business/list", { consulta: { subscriber_id: subscriberId } }),
+    pedirAClinicorp<unknown>(creds, "GET", "professional/list_all_professionals"),
+  ]);
+  const clinicas = (Array.isArray(clinicasBruto) ? clinicasBruto : [])
+    .map((c) => c as Record<string, unknown>)
+    .filter((c) => Number.isInteger(Number(c?.id)))
+    .map((c) => ({ id: Number(c.id), nome: String(c.Name ?? c.BusinessName ?? `Clínica ${c.id}`) }));
+  const profissionais = (Array.isArray(profBruto) ? profBruto : [])
+    .map((p) => p as Record<string, unknown>)
+    .filter((p) => Number.isInteger(Number(p?.id)) && Number(p.id) > 0)
+    .map((p) => ({ id: Number(p.id), nome: String(p.name ?? p.Name ?? `Profissional ${p.id}`) }));
+  return { subscriberId, clinicas, profissionais };
+}
+
+export async function salvarConexao(input: {
+  organizationId: string;
+  userId: string;
+  usuario: string;
+  token: string;
+}): Promise<DescobertaDaConta> {
+  const creds = { usuario: input.usuario.trim(), token: input.token.trim() };
+  const conta = await descobrirConta(creds);
+  const admin = createAdminClient();
+  const cifrado = await encryptWebhookSecret(admin, creds.token);
+  if (!cifrado) throw new ErroClinicorp(0, "cifra_indisponivel");
+  const atual = await estadoDaConexao(input.organizationId);
+  // Uma clínica só: já vem escolhida. Com várias, a tela pede a escolha.
+  const config: ConfigClinicorp = {
+    ...atual.config,
+    ...(conta.clinicas.length === 1 && !atual.config.clinica_id
+      ? { clinica_id: conta.clinicas[0]!.id, clinica_nome: conta.clinicas[0]!.nome }
+      : {}),
+  };
+  const { error } = await admin.from("clinicorp_connections").upsert(
+    {
+      organization_id: input.organizationId,
+      api_user: creds.usuario,
+      api_token_encrypted: cifrado,
+      subscriber_id: conta.subscriberId,
+      config,
+      status: "connected",
+      last_error: null,
+      updated_at: new Date().toISOString(),
+      updated_by: input.userId,
+    },
+    { onConflict: "organization_id" },
+  );
+  if (error) throw new ErroClinicorp(0, "gravacao_falhou");
+  return conta;
+}
+
+export async function salvarConfig(organizationId: string, userId: string, config: ConfigClinicorp): Promise<boolean> {
+  const { error, count } = await createAdminClient()
+    .from("clinicorp_connections")
+    .update({ config, updated_at: new Date().toISOString(), updated_by: userId }, { count: "exact" })
+    .eq("organization_id", organizationId);
+  return !error && (count ?? 0) > 0;
+}
+
+export async function removerConexao(organizationId: string): Promise<void> {
+  await createAdminClient().from("clinicorp_connections").delete().eq("organization_id", organizationId);
+}
+
+// ─── Operações do agente ────────────────────────────────────────────────────
+
+export async function horariosLivres(
+  conexao: ConexaoClinicorp,
+  filtro: { de?: string; ate?: string; profissionalId?: number },
+  agora: Date = new Date(),
+): Promise<Array<{ profissional: { id: number; nome: string }; dias: DiaLivre[] }>> {
+  const { config } = conexao;
+  if (!config.clinica_id) throw new ErroClinicorp(0, "sem_clinica");
+  const local = agoraNoFuso(FUSO_DA_CLINICA_PADRAO, agora);
+  const ultimoDia = somarDias(local.data, config.dias_a_frente);
+  const de = filtro.de && filtro.de > local.data ? filtro.de : local.data;
+  const ate = filtro.ate && filtro.ate < ultimoDia ? filtro.ate : ultimoDia;
+  if (de > ate) return [];
+  const profissionais = config.profissionais.filter((p) => !filtro.profissionalId || p.id === filtro.profissionalId);
+  const resultado = [];
+  for (const prof of profissionais) {
+    const bruto = await pedirAClinicorp<unknown>(conexao.creds, "GET", "business/list_available_times", {
+      consulta: { professionalId: prof.id, clinicId: config.clinica_id, fromDate: dataCompacta(de), toDate: dataCompacta(ate) },
+    });
+    const dias = filtrarPelaRegra(lerHorariosLivres(bruto), {
+      hojeData: local.data,
+      agoraHora: local.hora,
+      antecedenciaHoras: config.antecedencia_horas,
+      ultimoDia: ate,
+    });
+    resultado.push({ profissional: prof, dias });
+  }
+  return resultado;
+}
+
+export async function acharPaciente(
+  conexao: ConexaoClinicorp,
+  telefoneE164: string | null,
+): Promise<{ id: number; nome: string | null } | null> {
+  const telefone = telefoneParaClinicorp(telefoneE164);
+  if (!telefone) return null;
+  try {
+    const r = await pedirAClinicorp<unknown>(conexao.creds, "GET", "patient/get", {
+      consulta: { subscriber_id: conexao.subscriberId, Phone: telefone },
+    });
+    return pacienteDaResposta(r);
+  } catch (e) {
+    // "Não achado" costuma vir como 400/404 nesta API.
+    if (e instanceof ErroClinicorp && e.codigo === "recusado") return null;
+    throw e;
+  }
+}
+
+export async function cadastrarPaciente(
+  conexao: ConexaoClinicorp,
+  dados: { nome: string; telefoneE164: string; email?: string | null },
+): Promise<{ id: number }> {
+  const telefone = telefoneParaClinicorp(dados.telefoneE164);
+  if (!telefone) throw new ErroClinicorp(0, "sem_telefone");
+  const r = await pedirAClinicorp<unknown>(conexao.creds, "POST", "patient/create", {
+    corpo: {
+      subscriber_id: conexao.subscriberId,
+      Name: dados.nome,
+      MobilePhone: Number(telefone),
+      ...(dados.email ? { Email: dados.email } : {}),
+      IgnoreSameName: "X",
+    },
+  });
+  const p = pacienteDaResposta(r);
+  if (p) return { id: p.id };
+  // A resposta pode não trazer o id: confirma pela busca do telefone.
+  const achado = await acharPaciente(conexao, dados.telefoneE164);
+  if (!achado) throw new ErroClinicorp(0, "cadastro_sem_confirmacao");
+  return { id: achado.id };
+}
+
+export async function agendar(
+  conexao: ConexaoClinicorp,
+  pedido: { pacienteId: number; nomePaciente: string; telefoneE164: string; data: string; hora: string; profissionalId: number },
+  agora: Date = new Date(),
+): Promise<{ id: number | null; inicio: string; fim: string }> {
+  const { config } = conexao;
+  const prof = config.profissionais.find((p) => p.id === pedido.profissionalId);
+  if (!prof || !config.clinica_id) throw new ErroClinicorp(0, "profissional_nao_oferecido");
+  const fim = somarMinutos(pedido.hora, config.duracao_min);
+  if (!fim) throw new ErroClinicorp(0, "horario_invalido");
+  // Confere de novo, na hora, se a vaga ainda está livre: entre oferecer e
+  // confirmar outra pessoa pode ter marcado.
+  const livres = await horariosLivres(conexao, { de: pedido.data, ate: pedido.data, profissionalId: prof.id }, agora);
+  const livre = livres.some((l) => l.dias.some((d) => d.data === pedido.data && d.horarios.includes(pedido.hora)));
+  if (!livre) throw new ErroClinicorp(0, "horario_ocupado");
+  const r = await pedirAClinicorp<unknown>(conexao.creds, "POST", "appointment/create_appointment_by_api", {
+    corpo: {
+      Patient_PersonId: pedido.pacienteId,
+      PatientName: pedido.nomePaciente,
+      MobilePhone: telefoneParaClinicorp(pedido.telefoneE164) ?? undefined,
+      date: `${pedido.data}T00:00:00.000Z`,
+      fromTime: pedido.hora,
+      toTime: fim,
+      Clinic_BusinessId: config.clinica_id,
+      Dentist_PersonId: prof.id,
+      ...(config.procedimento ? { Procedures: config.procedimento } : {}),
+      ...(config.categoria_id ? { CategoryId: config.categoria_id } : {}),
+    },
+  });
+  const primeiro = Array.isArray(r) ? r[0] : r;
+  const id = Number((primeiro as Record<string, unknown> | null)?.id);
+  return { id: Number.isInteger(id) && id > 0 ? id : null, inicio: pedido.hora, fim };
+}
+
+export async function agendamentosDoPaciente(conexao: ConexaoClinicorp, pacienteId: number) {
+  const r = await pedirAClinicorp<unknown>(conexao.creds, "GET", "patient/list_appointments", {
+    consulta: { PatientId: pacienteId },
+  });
+  return lerAgendamentos(r);
+}
+
+export async function cancelar(conexao: ConexaoClinicorp, agendamentoId: number): Promise<void> {
+  await pedirAClinicorp(conexao.creds, "POST", "appointment/cancel_appointment", {
+    corpo: { subscriber_id: conexao.subscriberId, id: String(agendamentoId) },
+  });
+}

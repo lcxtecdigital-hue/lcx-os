@@ -31,6 +31,9 @@
 export const AUDIT_ACTIONS = [
   // Módulo opcional `amigo` (#4227).
   "amigo.configured",
+  // Agenda da Clinicorp: credencial salva/testada, configuração da clínica, desconexão.
+  "clinicorp.configured",
+  "clinicorp.disconnected",
   "amigo.disconnected",
   "amigo.operation",
   "amigo.patient_linked",

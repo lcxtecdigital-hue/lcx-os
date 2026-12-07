@@ -39,6 +39,7 @@ export async function DELETE(req: NextRequest): Promise<NextResponse> {
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   const id = z.uuid().safeParse(req.nextUrl.searchParams.get("id"));
   if (!id.success) return fail("validation_failed", t("Conexão inválida."), 400, { requestId, headers });
+  const channelSessionId = id.data;
   const feito = await desconectarContaDireta(createAdminClient(), {
     organizationId: authz.org.orgId,
     channelSessionId: id.data,
@@ -49,7 +50,7 @@ export async function DELETE(req: NextRequest): Promise<NextResponse> {
     actorUserId: authz.user.id,
     organizationId: authz.org.orgId,
     resourceType: "channel_session",
-    resourceId: id.data,
+    resourceId: channelSessionId,
     requestId,
     metadata: { origem: "rede_direta" },
   });

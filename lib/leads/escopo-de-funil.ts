@@ -146,6 +146,9 @@ export const ALVO_DE_FUNIL: Record<string, AlvoDeFunil> = {
   crm_amigo_attendance_cancel: "funil_vem_do_contato",
   crm_amigo_attendance_status: "funil_vem_do_contato",
   crm_amigo_attendance_reschedule: "funil_vem_do_contato",
+  // Módulo `clinicorp`: escreve na agenda externa, nunca num negócio do CRM.
+  crm_clinicorp_agendar: "sem_funil",
+  crm_clinicorp_cancelar: "sem_funil",
   crm_reschedule_appointment: "sem_funil",
   crm_cancel_appointment: "sem_funil",
   // Mesmo argumento das duas acima, e pela mesma razão: operam por

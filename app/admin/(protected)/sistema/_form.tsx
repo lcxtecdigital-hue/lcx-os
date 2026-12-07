@@ -450,6 +450,13 @@ export const MODULOS_NA_TELA: ReadonlyArray<{
     foraDoMenu: "Não cria porta no menu do CRM: ele libera uma seção na tela de Produtos, em",
     painelEm: "/app/products",
   },
+  {
+    modulo: "clinicorp",
+    id: "modulo-clinicorp",
+    rotulo: "Agenda da Clinicorp",
+    descricao:
+      "Ligado, cada empresa ganha a tela Clinicorp, onde cola o Usuário API e o Token API da clínica, escolhe os profissionais que o agente pode oferecer, a duração da consulta e a antecedência. O agente de IA passa a poder consultar horários livres, cadastrar o paciente pelo telefone da conversa e concluir o agendamento na agenda da Clinicorp, sempre confirmando com o cliente antes. Desligado, a tela e as ferramentas somem; as credenciais já gravadas ficam guardadas.",
+  },
 ];
 
 /**

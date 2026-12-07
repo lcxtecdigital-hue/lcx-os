@@ -61,6 +61,13 @@ export type DonoDoCampo =
   /** Catálogo externo numérico; schemas e relações são conferidos pelo domínio. */
   | "recurso_amigo"
   | "negocio_do_contato"
+  /**
+   * Id numérico de um sistema EXTERNO que o próprio handler confere contra o
+   * paciente achado pelo telefone do contato do turno (ex.: agendamento da
+   * Clinicorp só cancela se estiver na lista DESTE paciente). Aqui a ponte só
+   * exige um inteiro positivo; a pertença é provada no domínio.
+   */
+  | "externo_conferido_no_handler"
   /** Não é registro de cliente: funil, etapa, usuário, fluxo. */
   | "configuracao";
 
@@ -77,6 +84,10 @@ export const ESCOPO_DAS_ESCRITAS: Readonly<Record<string, Readonly<Record<string
   crm_amigo_attendance_cancel: { connection_id: "configuracao", contact_id: "contato", patient_id: "paciente_amigo", id: "consulta_amigo" },
   crm_amigo_attendance_reschedule: { connection_id: "configuracao", contact_id: "contato", patient_id: "paciente_amigo", id: "consulta_amigo" },
   crm_amigo_attendance_status: { connection_id: "configuracao", contact_id: "contato", patient_id: "paciente_amigo", attendance_id: "consulta_amigo" },
+  // Módulo `clinicorp`: o paciente é sempre o do telefone do contato do turno
+  // (o handler acha ou cadastra); o profissional sai da configuração da clínica.
+  crm_clinicorp_agendar: { profissional_id: "configuracao" },
+  crm_clinicorp_cancelar: { agendamento_id: "externo_conferido_no_handler" },
   // ---- agenda ----
   crm_book_appointment: { contact_id: "contato", owner_user_id: "configuracao", space_id: "configuracao" },
   crm_find_and_book_appointment: { contact_id: "contato", owner_user_id: "configuracao", space_id: "configuracao" },
@@ -229,7 +240,8 @@ async function campoEhDoContato(
     case "consulta_amigo":
     case "selecao_amigo":
     case "recurso_amigo":
-      return false; // Conferidos como números em identificadorAmigoCabeNoTurno.
+    case "externo_conferido_no_handler":
+      return false; // Conferidos como números no laço de `escritaCabeNoTurno`.
     case "negocio":
     case "configuracao":
       return true;
@@ -369,6 +381,10 @@ export async function escritaCabeNoTurno(
       if (["paciente_amigo", "consulta_amigo", "selecao_amigo", "recurso_amigo"].includes(dono)) {
         if (typeof valor !== "number" || !Number.isSafeInteger(valor) || valor <= 0) return FORA_DA_CONVERSA;
         if (!(await identificadorAmigoCabeNoTurno(supabase, organizationId, contatoDoTurno, dono, valor, args))) return FORA_DA_CONVERSA;
+        continue;
+      }
+      if (dono === "externo_conferido_no_handler") {
+        if (typeof valor !== "number" || !Number.isSafeInteger(valor) || valor <= 0) return FORA_DA_CONVERSA;
         continue;
       }
       if (typeof valor !== "string") return FORA_DA_CONVERSA;

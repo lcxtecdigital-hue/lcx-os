@@ -1,0 +1,181 @@
+/**
+ * Clinicorp — as regras PURAS da agenda (sem rede, sem banco), testáveis.
+ *
+ * O formato da Clinicorp, pela documentação:
+ *   - `/business/list_available_times` → `[{ date: YYYYMMDD, slots: [{ fromTime: "HH:mm", toTime: "HH:mm" }] }]`
+ *   - datas de pesquisa em `YYYYMMDD`; agendamento com `date` em ISO 8601 e
+ *     `fromTime`/`toTime` em `HH:mm`.
+ * O leitor é tolerante (número ou texto, ordem dos campos) e o que não
+ * reconhecer fica de fora — nunca inventa horário.
+ */
+import { z } from "zod";
+
+export const configClinicorpSchema = z.object({
+  clinica_id: z.number().int().positive().nullable().default(null),
+  clinica_nome: z.string().max(200).nullable().default(null),
+  /** Profissionais que o agente pode oferecer. Vazio = nenhum (o agente não agenda). */
+  profissionais: z
+    .array(z.object({ id: z.number().int().positive(), nome: z.string().max(200) }))
+    .max(50)
+    .default([]),
+  /** Duração da consulta que o agente marca, em minutos. */
+  duracao_min: z.number().int().min(5).max(480).default(30),
+  /** Não oferece horário que começa antes de agora + N horas. */
+  antecedencia_horas: z.number().int().min(0).max(168).default(2),
+  /** Oferece horários só nos próximos N dias. */
+  dias_a_frente: z.number().int().min(1).max(90).default(15),
+  /** Categoria de agendamento da Clinicorp (opcional). */
+  categoria_id: z.number().int().positive().nullable().default(null),
+  /** Texto do procedimento gravado no agendamento (opcional), ex.: "Avaliação". */
+  procedimento: z.string().max(200).nullable().default(null),
+});
+export type ConfigClinicorp = z.infer<typeof configClinicorpSchema>;
+
+export function lerConfig(bruto: unknown): ConfigClinicorp {
+  const r = configClinicorpSchema.safeParse(bruto ?? {});
+  return r.success ? r.data : configClinicorpSchema.parse({});
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** `2026-12-09` → `20261209`. */
+export function dataCompacta(iso: string): string {
+  return iso.replace(/-/g, "");
+}
+
+/** `20261209` (número ou texto) → `2026-12-09`, ou `null`. */
+export function dataIsoDeCompacta(v: unknown): string | null {
+  const s = String(v ?? "").replace(/\D/g, "");
+  if (s.length !== 8) return null;
+  return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+}
+
+export function horaValida(h: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(h);
+}
+
+export function minutosDe(h: string): number {
+  const [a, b] = h.split(":").map(Number);
+  return (a ?? 0) * 60 + (b ?? 0);
+}
+
+/** `"14:00"` + 30 → `"14:30"`. Passou da meia-noite → `null` (não marca virando o dia). */
+export function somarMinutos(h: string, minutos: number): string | null {
+  const total = minutosDe(h) + minutos;
+  if (total >= 24 * 60) return null;
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}
+
+export interface DiaLivre {
+  data: string; // YYYY-MM-DD
+  horarios: string[]; // HH:mm de início
+}
+
+/**
+ * A resposta de horários livres → dias e horários de início.
+ *
+ * A documentação mostra os exemplos de `fromTime`/`toTime` trocados; por isso o
+ * início é o MENOR dos dois.
+ */
+export function lerHorariosLivres(resposta: unknown): DiaLivre[] {
+  if (!Array.isArray(resposta)) return [];
+  const dias: DiaLivre[] = [];
+  for (const item of resposta) {
+    if (!item || typeof item !== "object") continue;
+    const o = item as Record<string, unknown>;
+    const data = dataIsoDeCompacta(o.date ?? o.Date);
+    if (!data) continue;
+    const horarios = new Set<string>();
+    for (const s of Array.isArray(o.slots) ? o.slots : []) {
+      if (!s || typeof s !== "object") continue;
+      const so = s as Record<string, unknown>;
+      const candidatos = [so.fromTime, so.toTime]
+        .map((x) => (typeof x === "string" ? x.slice(0, 5) : ""))
+        .filter(horaValida)
+        .sort((a, b) => minutosDe(a) - minutosDe(b));
+      if (candidatos[0]) horarios.add(candidatos[0]);
+    }
+    if (horarios.size > 0) dias.push({ data, horarios: [...horarios].sort((a, b) => minutosDe(a) - minutosDe(b)) });
+  }
+  return dias.sort((a, b) => a.data.localeCompare(b.data));
+}
+
+/**
+ * Tira o que a clínica não quer oferecer: antes de agora + antecedência, e
+ * depois da janela de dias. `agora` é a hora LOCAL da clínica em `YYYY-MM-DD` e `HH:mm`.
+ */
+export function filtrarPelaRegra(
+  dias: DiaLivre[],
+  regra: { hojeData: string; agoraHora: string; antecedenciaHoras: number; ultimoDia: string },
+): DiaLivre[] {
+  const limite = minutosDe(regra.agoraHora) + regra.antecedenciaHoras * 60;
+  const diasExtras = Math.floor(limite / (24 * 60));
+  const limiteNoDia = limite % (24 * 60);
+  const primeiroDia = somarDias(regra.hojeData, diasExtras);
+  return dias
+    .filter((d) => d.data >= primeiroDia && d.data <= regra.ultimoDia)
+    .map((d) => ({
+      ...d,
+      horarios: d.data === primeiroDia ? d.horarios.filter((h) => minutosDe(h) >= limiteNoDia) : d.horarios,
+    }))
+    .filter((d) => d.horarios.length > 0);
+}
+
+export function somarDias(iso: string, dias: number): string {
+  const [a, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(a!, (m ?? 1) - 1, d ?? 1));
+  dt.setUTCDate(dt.getUTCDate() + dias);
+  return dt.toISOString().slice(0, 10);
+}
+
+/** Data e hora LOCAL de um fuso (ex.: America/Sao_Paulo). */
+export function agoraNoFuso(fuso: string, agora: Date = new Date()): { data: string; hora: string } {
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: fuso,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(agora);
+  const v = (t: string) => partes.find((p) => p.type === t)?.value ?? "00";
+  const hora = v("hour") === "24" ? "00" : v("hour");
+  return { data: `${v("year")}-${v("month")}-${v("day")}`, hora: `${hora}:${v("minute")}` };
+}
+
+/** Telefone E.164 do contato (`+5521999998888`) → só dígitos sem o 55, como a clínica cadastra. */
+export function telefoneParaClinicorp(e164: string | null | undefined): string | null {
+  const d = (e164 ?? "").replace(/\D/g, "");
+  if (d.length < 10) return null;
+  return d.startsWith("55") && d.length >= 12 ? d.slice(2) : d;
+}
+
+/** O id de paciente que `/patient/get` devolve (objeto ou lista). */
+export function pacienteDaResposta(resposta: unknown): { id: number; nome: string | null } | null {
+  const lista = Array.isArray(resposta) ? resposta : resposta ? [resposta] : [];
+  for (const p of lista) {
+    if (!p || typeof p !== "object") continue;
+    const o = p as Record<string, unknown>;
+    const id = Number(o.PatientId ?? o.id ?? o.Id);
+    if (Number.isInteger(id) && id > 0) return { id, nome: typeof o.Name === "string" ? o.Name : null };
+  }
+  return null;
+}
+
+/** Os agendamentos de `/patient/list_appointments`, futuros primeiro. */
+export function lerAgendamentos(resposta: unknown): Array<{ id: number; data: string | null; inicio: string | null; fim: string | null }> {
+  if (!Array.isArray(resposta)) return [];
+  return resposta
+    .map((a) => (a && typeof a === "object" ? (a as Record<string, unknown>) : null))
+    .filter((a): a is Record<string, unknown> => !!a && Number.isInteger(Number(a.id)) && Number(a.id) > 0)
+    .map((a) => {
+      const bruta = typeof a.date === "string" ? a.date.slice(0, 10) : dataIsoDeCompacta(a.AtomicDate);
+      return {
+        id: Number(a.id),
+        data: bruta && /^\d{4}-\d{2}-\d{2}$/.test(bruta) ? bruta : null,
+        inicio: typeof a.fromTime === "string" && horaValida(a.fromTime.slice(0, 5)) ? a.fromTime.slice(0, 5) : null,
+        fim: typeof a.toTime === "string" && horaValida(a.toTime.slice(0, 5)) ? a.toTime.slice(0, 5) : null,
+      };
+    });
+}

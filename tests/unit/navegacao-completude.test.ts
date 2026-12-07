@@ -31,6 +31,8 @@ const BASE = path.join(RAIZ, "app", "app");
  * e quem revisar o PR a lê.
  */
 const NAV_ALLOWLIST: Record<string, string> = {
+  "/app/ai/agents/basico":
+    "Assistente de criação do Agente Básico: abre pelo botão \"Criar agente básico\" da lista de agentes, como /app/ai/agents/new.",
   "/app": "redirect para /app/inbox — não é tela, é o ponto de entrada",
   "/app/ai/agents/new":
     "sub-fluxo de criar agente, alcançado pelo botão dentro da lista de Agentes",

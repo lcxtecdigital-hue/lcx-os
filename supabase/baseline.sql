@@ -93291,4 +93291,27 @@ alter policy push_subscriptions_own on public.push_subscriptions
 alter policy user_orgs_select on public.user_organizations
   using (((user_id = (select auth.uid())) OR public.fn_role_at_least(organization_id, 'manager'::text) OR (select public.fn_is_platform_admin())));
 
+-- ---- integração nativa Clinicorp (migration 9604) ----
+-- Espelho de supabase/migrations/20261208120000_9604_integracao_clinicorp.sql.
+create table if not exists public.clinicorp_connections (
+  organization_id uuid primary key references public.organizations(id) on delete cascade,
+  -- "Usuário API" da Clinicorp (não é segredo sozinho; o par só vale com o token).
+  api_user text not null,
+  -- "Token API", cifrado por `fn_encrypt_oauth` (`lib/webhooks/secrets.ts`).
+  api_token_encrypted bytea not null,
+  -- O assinante descoberto no teste da conexão (`/group/list_subscribers`).
+  subscriber_id text,
+  -- Clínica, profissionais oferecidos, duração, antecedência e janela de dias.
+  config jsonb not null default '{}'::jsonb,
+  status text not null default 'connected',
+  last_error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  updated_by uuid
+);
+
+alter table public.clinicorp_connections enable row level security;
+-- Só o servidor lê e grava (a credencial nunca passa por sessão de navegador).
+revoke all on public.clinicorp_connections from anon, authenticated;
+
 notify pgrst, 'reload schema';

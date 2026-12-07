@@ -31,6 +31,7 @@ import {
   opcaoDoTempo,
   tempoDoSeletor,
 } from "@/lib/ai/agents/basico/opcoes";
+import { FERRAMENTAS_CLINICORP } from "@/lib/mcp/tools/catalogo/clinicorp";
 import { CODIGO_NOME_DE_AGENTE_EM_USO, NOME_DE_AGENTE_EM_USO } from "@/lib/ai/agents/nome-repetido";
 
 import { buildState, toVersionPayload, type FormState } from "../../_components/AgentForm";
@@ -42,6 +43,8 @@ interface Props {
   canais: SelectableChannel[];
   readOnly: boolean;
   organizationTimezone: string;
+  /** Módulo `clinicorp` ligado e conexão feita: mostra "Agendar pela Clinicorp". */
+  clinicorpDisponivel?: boolean;
 }
 
 const SELECT =
@@ -61,7 +64,7 @@ function Linha(props: { titulo: string; ajuda: string; children: React.ReactNode
   );
 }
 
-export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizationTimezone }: Props) {
+export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizationTimezone, clinicorpDisponivel = false }: Props) {
   const t = useT();
   const router = useRouter();
   const inicial = React.useMemo(() => buildState({ agent, version: base, t }), [agent, base, t]);
@@ -93,6 +96,11 @@ export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizati
     6: t("Sáb"),
   };
   const horario = form.trigger_config.filters.business_hours;
+  const clinicorpLigada = FERRAMENTAS_CLINICORP.every((n) => form.tool_ids.includes(n));
+  function ligarClinicorp(ligar: boolean) {
+    const semElas = form.tool_ids.filter((n) => !FERRAMENTAS_CLINICORP.includes(n));
+    patch({ tool_ids: ligar ? [...semElas, ...FERRAMENTAS_CLINICORP] : semElas });
+  }
   const tempo = opcaoDoTempo(form.inbound_debounce_ms);
 
   function setHorario(h: FormState["trigger_config"]["filters"]["business_hours"]) {
@@ -342,6 +350,16 @@ export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizati
             </div>
             {horarioInvalido && <p className="text-xs text-destructive">{t("Escolha pelo menos um dia e um horário válido.")}</p>}
           </div>
+        )}
+
+        {clinicorpDisponivel && (
+          <Linha
+            titulo={t("Agendar pela Clinicorp")}
+            ajuda={t("O agente consulta horários livres, cadastra o paciente e conclui o agendamento na Clinicorp, sempre confirmando com o cliente antes.")}
+            htmlFor="simples-clinicorp"
+          >
+            <Switch id="simples-clinicorp" checked={clinicorpLigada} disabled={readOnly} onCheckedChange={ligarClinicorp} />
+          </Linha>
         )}
 
         <Linha
