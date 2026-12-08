@@ -1,4 +1,5 @@
 import { type NextRequest } from "next/server";
+import { problemaDoCanal, STATUS_MONITORADOS, type LinhaDeCanal } from "@/lib/channels/monitoramento";
 import { normalizarModoDeOrcamento } from "@/lib/agent-engine/edge/llm/orcamento";
 import { falhaDaEscritaDePlatformAdmin, requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -59,7 +60,7 @@ export async function GET(_req: NextRequest) {
   const [
     tenantsRes,
     convPendingRes,
-    wahaBanRes,
+    _canaisContadosAbaixo,
     lgpdRiskRes,
   ] = await Promise.all([
     admin
@@ -73,12 +74,8 @@ export async function GET(_req: NextRequest) {
       .eq("status", "pending")
       .lt("last_inbound_at", new Date(Date.now() - 10 * 60 * 1000).toISOString()),
 
-    admin
-      .from("channel_sessions")
-      .select("*", { count: "exact", head: true })
-      .or(
-        `status.in.(ban_suspected,disconnected_unexpected),and(status.eq.disconnected,updated_at.gt.${new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()})`,
-      ),
+    // Contado mais abaixo, das mesmas linhas dos alertas de canal.
+    Promise.resolve(null),
 
     admin
       .from("lgpd_requests")
@@ -106,22 +103,28 @@ export async function GET(_req: NextRequest) {
     aiBudgetAlertsRes,
     overflowAlertsRes,
   ] = await Promise.all([
-    // WAHA ban alerts with org name
+    // Canais ATIVOS com problema, de qualquer rede (ver lib/channels/monitoramento.ts).
+    // Os status antigos (ban_suspected/disconnected…) não existem no schema: a
+    // consulta anterior nunca achava nada e o painel dizia "tudo certo".
     admin
       .from("channel_sessions")
       .select(`
         id,
+        provider,
+        social_platform:metadata->>social_platform,
         status,
         status_reason,
+        display_name,
+        phone_number,
         organization_id,
+        last_status_change_at,
         updated_at,
-        organizations!inner(display_name)
+        organizations!inner(display_name, status)
       `)
-      .or(
-        `status.in.(ban_suspected,disconnected_unexpected),and(status.eq.disconnected,updated_at.gt.${cutoff24h})`,
-      )
+      .is("archived_at", null)
+      .in("status", [...STATUS_MONITORADOS])
       .order("updated_at", { ascending: false })
-      .limit(20),
+      .limit(200),
 
     // LGPD at risk with org name
     admin
@@ -174,21 +177,28 @@ export async function GET(_req: NextRequest) {
   const alerts: AlertItem[] = [];
   const now = Date.now();
 
-  // WAHA alerts
-  for (const row of wahaAlertsRes.data ?? []) {
-    const org = (row as { organizations?: { display_name?: string } }).organizations;
+  // Alertas de canal
+  let alertasDeCanal = 0;
+  for (const bruto of wahaAlertsRes.data ?? []) {
+    const row = bruto as unknown as LinhaDeCanal & {
+      id: string;
+      organization_id: string;
+      updated_at: string;
+      organizations?: { display_name?: string; status?: string } | null;
+    };
+    if (row.organizations?.status && row.organizations.status !== "active") continue;
+    const problema = problemaDoCanal(row, now);
+    if (!problema) continue;
+    alertasDeCanal += 1;
     alerts.push({
-      id: `waha-${row.id}`,
-      severity: row.status === "ban_suspected" ? "critical" : "warning",
+      id: `canal-${row.id}`,
+      severity: problema.severidade,
       kind: "waha_ban",
       tenant_id: row.organization_id,
-      tenant_name: (org as { display_name?: string })?.display_name ?? row.organization_id,
-      message:
-        row.status === "ban_suspected"
-          ? "Sessão WAHA com suspeita de banimento"
-          : `Sessão desconectada inesperadamente${row.status_reason ? `: ${row.status_reason}` : ""}`,
+      tenant_name: row.organizations?.display_name ?? row.organization_id,
+      message: problema.mensagem,
       link: `/admin/tenants/${row.organization_id}/health`,
-      created_at: row.updated_at,
+      created_at: row.last_status_change_at ?? row.updated_at,
     });
   }
 
@@ -333,7 +343,7 @@ export async function GET(_req: NextRequest) {
   const kpis: DashboardKPIs = {
     tenants_active: tenantsRes.count ?? 0,
     conv_pending_10min: convPendingRes.count ?? 0,
-    waha_ban_alerts: wahaBanRes.count ?? 0,
+    waha_ban_alerts: alertasDeCanal,
     lgpd_at_risk: lgpdRiskRes.count ?? 0,
     ai_budget_warnings: aiBudgetWarnings,
     alerts: alerts.slice(0, 20),
