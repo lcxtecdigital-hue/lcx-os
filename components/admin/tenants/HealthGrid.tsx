@@ -71,7 +71,7 @@ export function HealthGrid({ health }: HealthGridProps) {
         }`;
 
   const wahaDetails = waha.sessions.slice(0, 4).map((s) => ({
-    label: s.waha_session_name ?? s.id.slice(0, 8),
+    label: [s.display_name, s.phone_number, s.waha_session_name].find(Boolean) ?? s.id.slice(0, 8),
     value: s.status ?? "—",
   }));
 
@@ -112,7 +112,7 @@ export function HealthGrid({ health }: HealthGridProps) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
       <HealthCard
-        title="WAHA"
+        title={t("Canais")}
         status={waha.overall_status}
         icon={<WifiHigh size={18} aria-hidden />}
         primaryValue={wahaPrimary}
