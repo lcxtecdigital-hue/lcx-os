@@ -13,6 +13,7 @@ import type { AgentRow } from "@/hooks/ai/useAgent";
 import type { AgentVersionRow } from "@/hooks/ai/useAgentVersions";
 
 import type { MaterialDoAcervo } from "../_components/BasesDoAgente";
+import { camposDoFunil, camposPorEscopo } from "@/lib/leads/campos-do-funil";
 import { ConfiguracoesSimples } from "./_components/ConfiguracoesSimples";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +58,7 @@ export default async function ConfiguracoesSimplesPage({
   // Agente de voz e agente antigo sem versão: só o editor completo serve.
   if (agent.channel === "voice") redirect(`/app/ai/agents/${id}`);
 
-  const [versionsRes, canais, acervoRes] = await Promise.all([
+  const [versionsRes, canais, acervoRes, funisRes] = await Promise.all([
     supabase
       .from("ai_agent_versions")
       .select(VERSION_COLUMNS)
@@ -72,7 +73,24 @@ export default async function ConfiguracoesSimplesPage({
       .eq("organization_id", activeOrg.orgId)
       .eq("is_active", true)
       .order("created_at", { ascending: true }),
+    // Funis e os campos do NEGÓCIO de cada um: o quadro "O que o agente deve perguntar".
+    supabase
+      .from("crm_pipelines")
+      .select("id, name, is_default, settings")
+      .eq("organization_id", activeOrg.orgId)
+      .eq("is_archived", false)
+      .order("position"),
   ]);
+  const funis = ((funisRes.data ?? []) as Array<{ id: string; name: string; is_default: boolean | null; settings: Record<string, unknown> | null }>).map(
+    (f) => ({
+      id: f.id,
+      nome: f.name,
+      padrao: f.is_default === true,
+      campos: camposPorEscopo(camposDoFunil(f.settings), "negocio")
+        .filter((c) => c.type !== "file")
+        .map((c) => ({ key: c.key, label: c.label })),
+    }),
+  );
   const versions = (versionsRes.data ?? []) as unknown as AgentVersionRow[];
   const { base, draft, published } = escolherVersoesDaTela(versions, agent.published_version_id ?? null);
   const materiaisVivos = (acervoRes.data ?? []) as unknown as MaterialDoAcervo[];
@@ -102,6 +120,7 @@ export default async function ConfiguracoesSimplesPage({
         readOnly={ROLE_RANK[activeOrg.role] < ROLE_RANK.admin}
         organizationTimezone={fusoUtilizavel(activeOrg.timezone)}
         materiais={materiais}
+        funis={funis}
         draft={draft}
         published={published}
         canalSugerido={canalSugerido && canais.some((c) => c.id === canalSugerido) ? canalSugerido : null}

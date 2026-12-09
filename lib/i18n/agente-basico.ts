@@ -126,4 +126,10 @@ export const TEXTOS_AGENTE_BASICO = {
   "Enviou um material agora? Recarregue esta página para ele aparecer na lista e marque-o.": { es: "¿Acabas de enviar un material? Recarga esta página para que aparezca en la lista y márcalo." },
   "Testar o agente": { es: "Probar el agente" },
   "Converse como se fosse um cliente. Nada é enviado de verdade. O teste usa a versão SALVA: depois de mudar algo acima, clique em \"Salvar e publicar\" e teste de novo.": { es: "Conversa como si fueras un cliente. No se envía nada de verdad. La prueba usa la versión GUARDADA: después de cambiar algo arriba, haz clic en \"Guardar y publicar\" y prueba de nuevo." },
+  "O que o agente deve perguntar": { es: "Qué debe preguntar el agente" },
+  "Marque as informações que o agente descobre na conversa. Cada resposta é gravada sozinha no card do cliente no funil, e a equipe vê sem ler a conversa.": { es: "Marca la información que el agente descubre en la conversación. Cada respuesta se guarda sola en la tarjeta del cliente en el embudo, y el equipo la ve sin leer la conversación." },
+  "Criar ou editar campos": { es: "Crear o editar campos" },
+  "Crie um funil primeiro para o agente ter onde gravar as respostas.": { es: "Crea primero un embudo para que el agente tenga dónde guardar las respuestas." },
+  "Funil onde as respostas são gravadas": { es: "Embudo donde se guardan las respuestas" },
+  "Este funil ainda não tem campos. Em \"Criar ou editar campos\", adicione por exemplo: Procedimento de interesse, Convênio e Como conheceu a clínica. Depois recarregue esta página.": { es: "Este embudo aún no tiene campos. En \"Crear o editar campos\", agrega por ejemplo: Procedimiento de interés, Seguro médico y Cómo conoció la clínica. Después recarga esta página." },
 } as const;

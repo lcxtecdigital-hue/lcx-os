@@ -32,6 +32,7 @@ import {
   tempoDoSeletor,
 } from "@/lib/ai/agents/basico/opcoes";
 import { FERRAMENTAS_CLINICORP } from "@/lib/mcp/tools/catalogo/clinicorp";
+import { FERRAMENTAS_DA_COLETA, aplicarColeta, chavesDaColeta, semColeta } from "@/lib/ai/agents/basico/coleta";
 import { CODIGO_NOME_DE_AGENTE_EM_USO, NOME_DE_AGENTE_EM_USO } from "@/lib/ai/agents/nome-repetido";
 
 import { buildState, toVersionPayload, type FormState } from "../../_components/AgentForm";
@@ -54,6 +55,8 @@ interface Props {
   published?: AgentVersionRow | null;
   /** Canal escolhido ao chegar de Conexões (`?canal=`): já vem marcado, falta salvar. */
   canalSugerido?: string | null;
+  /** Funis da organização com os campos do negócio (coleta de dados). */
+  funis?: Array<{ id: string; nome: string; padrao: boolean; campos: Array<{ key: string; label: string }> }>;
 }
 
 const SELECT =
@@ -84,13 +87,25 @@ export function ConfiguracoesSimples({
   draft = null,
   published = null,
   canalSugerido = null,
+  funis = [],
 }: Props) {
   const t = useT();
   const router = useRouter();
   const inicial = React.useMemo(() => buildState({ agent, version: base, t }), [agent, base, t]);
-  const [form, setForm] = React.useState<FormState>(() =>
-    canalSugerido ? { ...inicial, channel_session_id: canalSugerido } : inicial,
+  // "Comportamento" mostra só o texto da pessoa; a seção da coleta é montada ao salvar.
+  const [form, setForm] = React.useState<FormState>(() => ({
+    ...inicial,
+    system_prompt: semColeta(inicial.system_prompt),
+    ...(canalSugerido ? { channel_session_id: canalSugerido } : {}),
+  }));
+  const [funilDaColeta, setFunilDaColeta] = React.useState<string>(
+    () => inicial.pipeline_ids.find((id) => funis.some((f) => f.id === id)) ?? funis.find((f) => f.padrao)?.id ?? funis[0]?.id ?? "",
   );
+  const [coletar, setColetar] = React.useState<string[]>(() => chavesDaColeta(inicial.system_prompt));
+  const camposDoFunilEscolhido = funis.find((f) => f.id === funilDaColeta)?.campos ?? [];
+  function alternarColeta(chave: string) {
+    setColetar((atual) => (atual.includes(chave) ? atual.filter((c) => c !== chave) : [...atual, chave]));
+  }
   const canalMudouAoChegar = !!canalSugerido && canalSugerido !== inicial.channel_session_id;
   const [salvando, setSalvando] = React.useState(false);
   const [erroNoNome, setErroNoNome] = React.useState<string | null>(null);
@@ -158,7 +173,19 @@ export function ConfiguracoesSimples({
     }
     setSalvando(true);
     try {
-      const salvo = await saveAgentDraftAction(agent.id, toVersionPayload(form), cadastro.data);
+      // Coleta de dados: a seção do prompt + o funil + as ferramentas do negócio.
+      const campos = camposDoFunilEscolhido.filter((c) => coletar.includes(c.key));
+      const final: FormState = {
+        ...form,
+        system_prompt: aplicarColeta(form.system_prompt, campos),
+        ...(campos.length > 0
+          ? {
+              pipeline_ids: form.pipeline_ids.includes(funilDaColeta) ? form.pipeline_ids : [...form.pipeline_ids, funilDaColeta],
+              tool_ids: [...new Set([...form.tool_ids, ...FERRAMENTAS_DA_COLETA])],
+            }
+          : {}),
+      };
+      const salvo = await saveAgentDraftAction(agent.id, toVersionPayload(final), cadastro.data);
       if (!salvo.ok) {
         if (salvo.error === CODIGO_NOME_DE_AGENTE_EM_USO) {
           setErroNoNome(t(NOME_DE_AGENTE_EM_USO));
@@ -403,6 +430,66 @@ export function ConfiguracoesSimples({
             onCheckedChange={(v) => patch({ image_vision_enabled: v })}
           />
         </Linha>
+      </Card>
+
+      <Card className="space-y-3 p-5" data-testid="coleta-simples">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold">{t("O que o agente deve perguntar")}</h2>
+            <p className="text-xs text-muted-foreground">
+              {t("Marque as informações que o agente descobre na conversa. Cada resposta é gravada sozinha no card do cliente no funil, e a equipe vê sem ler a conversa.")}
+            </p>
+          </div>
+          <Link href="/app/settings/tenant/pipelines" target="_blank" className="text-sm underline">
+            {t("Criar ou editar campos")}
+          </Link>
+        </div>
+        {funis.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("Crie um funil primeiro para o agente ter onde gravar as respostas.")}</p>
+        ) : (
+          <>
+            {funis.length > 1 && (
+              <div className="space-y-1">
+                <Label htmlFor="simples-funil-coleta">{t("Funil onde as respostas são gravadas")}</Label>
+                <select
+                  id="simples-funil-coleta"
+                  className={SELECT}
+                  value={funilDaColeta}
+                  disabled={readOnly}
+                  onChange={(e) => {
+                    setFunilDaColeta(e.target.value);
+                    setColetar([]);
+                  }}
+                >
+                  {funis.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {camposDoFunilEscolhido.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {t("Este funil ainda não tem campos. Em \"Criar ou editar campos\", adicione por exemplo: Procedimento de interesse, Convênio e Como conheceu a clínica. Depois recarregue esta página.")}
+              </p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {camposDoFunilEscolhido.map((c) => (
+                  <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={coletar.includes(c.key)}
+                      disabled={readOnly}
+                      onChange={() => alternarColeta(c.key)}
+                    />
+                    {c.label}
+                  </label>
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </Card>
 
       <Card className="space-y-3 p-5" data-testid="conhecimento-simples">
