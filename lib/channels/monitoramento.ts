@@ -42,7 +42,7 @@ export function problemaDoCanal(
   agora: number,
 ): { severidade: "critical" | "warning"; mensagem: string } | null {
   const rede = nomeDaRede(linha);
-  const quem = linha.display_name || linha.phone_number;
+  const quem = [linha.display_name, linha.phone_number].find(Boolean);
   const alvo = quem ? `${rede} (${quem})` : rede;
   if (linha.status === "FAILED") return { severidade: "critical", mensagem: `${alvo}: conexão com falha` };
   if (linha.status === "STOPPED") return { severidade: "critical", mensagem: `${alvo}: desconectado` };

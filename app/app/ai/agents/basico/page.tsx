@@ -22,7 +22,12 @@ export const dynamic = "force-dynamic";
  * são escolhidos aqui, no servidor, para o cliente não precisar saber o que é
  * "modelo de IA".
  */
-export default async function NovoAgenteBasicoPage() {
+export default async function NovoAgenteBasicoPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ canal?: string }>;
+}) {
+  const canalInicial = (await searchParams)?.canal ?? null;
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
@@ -65,7 +70,7 @@ export default async function NovoAgenteBasicoPage() {
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">
-      <AssistenteBasico cerebro={cerebro} canais={canais} />
+      <AssistenteBasico cerebro={cerebro} canais={canais} canalInicial={canalInicial} />
     </div>
   );
 }

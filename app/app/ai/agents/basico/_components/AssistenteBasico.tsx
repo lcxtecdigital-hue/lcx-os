@@ -28,6 +28,7 @@ import {
   type Tom,
 } from "@/lib/ai/agents/basico/montar-instrucoes";
 import { TEMPOS_DE_RESPOSTA, TEMPO_DE_RESPOSTA_PADRAO_MS } from "@/lib/ai/agents/basico/opcoes";
+import { MODELOS, modeloPorId } from "@/lib/ai/agents/basico/modelos";
 import { CODIGO_NOME_DE_AGENTE_EM_USO, NOME_DE_AGENTE_EM_USO } from "@/lib/ai/agents/nome-repetido";
 
 import { buildState, toVersionPayload } from "../../[id]/_components/AgentForm";
@@ -40,11 +41,13 @@ export type CerebroDoBasico =
 interface Props {
   cerebro: CerebroDoBasico;
   canais: SelectableChannel[];
+  /** Canal já escolhido ao chegar (ex.: vindo de Conexões depois de conectar o Instagram). */
+  canalInicial?: string | null;
 }
 
 const TOTAL_DE_PASSOS = 4;
 
-export function AssistenteBasico({ cerebro, canais }: Props) {
+export function AssistenteBasico({ cerebro, canais, canalInicial = null }: Props) {
   const t = useT();
   const router = useRouter();
   const [passo, setPasso] = React.useState(1);
@@ -62,7 +65,28 @@ export function AssistenteBasico({ cerebro, canais }: Props) {
     30000: t("30 segundos"),
     60000: t("1 minuto"),
   };
-  const [canalId, setCanalId] = React.useState(canais.length === 1 ? canais[0]!.id : "");
+  const [canalId, setCanalId] = React.useState(
+    canalInicial && canais.some((c) => c.id === canalInicial) ? canalInicial : canais.length === 1 ? canais[0]!.id : "",
+  );
+  const [modeloId, setModeloId] = React.useState<string | null>(null);
+  const exemploDeDescricao = modeloPorId(modeloId)?.exemploDeDescricao ?? "";
+  // Rótulos literais em `t()` (o guarda de tradução lê só chave escrita).
+  const rotuloDoModelo: Record<string, string> = {
+    clinica_odonto: t("Clínica odontológica"),
+    clinica_estetica: t("Clínica de estética"),
+    loja: t("Loja"),
+    restaurante: t("Restaurante / delivery"),
+    servicos: t("Prestador de serviço"),
+    imobiliaria: t("Imobiliária"),
+  };
+  function escolherModelo(id: string | null) {
+    setModeloId(id);
+    const m = modeloPorId(id);
+    if (!m) return;
+    setFinalidade(m.finalidade);
+    setTom(m.tom);
+    setComportamento(m.comportamento);
+  }
   const [enviando, setEnviando] = React.useState(false);
   const [erroNoNome, setErroNoNome] = React.useState<string | null>(null);
 
@@ -192,6 +216,27 @@ export function AssistenteBasico({ cerebro, canais }: Props) {
               }}
             />
             {erroNoNome && <p className="text-xs text-destructive">{erroNoNome}</p>}
+            <div className="space-y-2 pt-3">
+              <Label>{t("Começar de um modelo (opcional)")}</Label>
+              <p className="text-xs text-muted-foreground">
+                {t("O modelo já preenche a função, o jeito de falar e as orientações. Você revisa tudo nos próximos passos.")}
+              </p>
+              <div className="grid gap-2 sm:grid-cols-3" data-testid="modelos-do-basico">
+                {MODELOS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-pressed={modeloId === m.id}
+                    onClick={() => escolherModelo(modeloId === m.id ? null : m.id)}
+                    className={`rounded-md border p-2 text-left text-sm transition ${
+                      modeloId === m.id ? "border-primary bg-primary/10" : "hover:bg-muted"
+                    }`}
+                  >
+                    {rotuloDoModelo[m.id] ?? m.id}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 
@@ -217,6 +262,7 @@ export function AssistenteBasico({ cerebro, canais }: Props) {
                 id="basico-descricao"
                 rows={5}
                 maxLength={LIMITES.descricao}
+                placeholder={exemploDeDescricao}
                 value={descricao}
                 onChange={(e) => setDescricao(e.target.value)}
               />
@@ -300,7 +346,7 @@ export function AssistenteBasico({ cerebro, canais }: Props) {
 
         {passo === 4 && (
           <div className="space-y-2">
-            <Label>{t("Por qual WhatsApp ele vai atender?")}</Label>
+            <Label>{t("Por qual canal ele vai atender?")}</Label>
             {canais.length === 0 ? (
               <div className="space-y-2 text-sm">
                 <p className="text-muted-foreground">

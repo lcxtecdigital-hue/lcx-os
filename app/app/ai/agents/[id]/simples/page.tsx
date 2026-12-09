@@ -12,6 +12,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { AgentRow } from "@/hooks/ai/useAgent";
 import type { AgentVersionRow } from "@/hooks/ai/useAgentVersions";
 
+import type { MaterialDoAcervo } from "../_components/BasesDoAgente";
 import { ConfiguracoesSimples } from "./_components/ConfiguracoesSimples";
 
 export const dynamic = "force-dynamic";
@@ -30,8 +31,15 @@ const VERSION_COLUMNS =
  * editor e publica em seguida: o agente continua um só, e abre igual no modo
  * avançado.
  */
-export default async function ConfiguracoesSimplesPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ConfiguracoesSimplesPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{ canal?: string }>;
+}) {
   const { id } = await params;
+  const canalSugerido = (await searchParams)?.canal ?? null;
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
@@ -49,7 +57,7 @@ export default async function ConfiguracoesSimplesPage({ params }: { params: Pro
   // Agente de voz e agente antigo sem versão: só o editor completo serve.
   if (agent.channel === "voice") redirect(`/app/ai/agents/${id}`);
 
-  const [versionsRes, canais] = await Promise.all([
+  const [versionsRes, canais, acervoRes] = await Promise.all([
     supabase
       .from("ai_agent_versions")
       .select(VERSION_COLUMNS)
@@ -57,9 +65,27 @@ export default async function ConfiguracoesSimplesPage({ params }: { params: Pro
       .eq("agent_id", id)
       .order("version_number", { ascending: false }),
     listSelectableChannels(supabase, activeOrg.orgId),
+    // O material que o agente pode consultar (mesma consulta do editor completo).
+    supabase
+      .from("ai_knowledge_sources")
+      .select("id, name, source_type, chunks_count, last_index_status, is_active")
+      .eq("organization_id", activeOrg.orgId)
+      .eq("is_active", true)
+      .order("created_at", { ascending: true }),
   ]);
   const versions = (versionsRes.data ?? []) as unknown as AgentVersionRow[];
-  const { base } = escolherVersoesDaTela(versions, agent.published_version_id ?? null);
+  const { base, draft, published } = escolherVersoesDaTela(versions, agent.published_version_id ?? null);
+  const materiaisVivos = (acervoRes.data ?? []) as unknown as MaterialDoAcervo[];
+  // Marcado e arquivado volta para a lista, para poder ser desmarcado (issue #774).
+  const marcadosForaDaLista = (base?.knowledge_source_ids ?? []).filter((m) => !materiaisVivos.some((v) => v.id === m));
+  const arquivadosRes = marcadosForaDaLista.length
+    ? await supabase
+        .from("ai_knowledge_sources")
+        .select("id, name, source_type, chunks_count, last_index_status, is_active")
+        .eq("organization_id", activeOrg.orgId)
+        .in("id", marcadosForaDaLista)
+    : null;
+  const materiais = [...materiaisVivos, ...((arquivadosRes?.data ?? []) as unknown as MaterialDoAcervo[])];
   if (!base) redirect(`/app/ai/agents/${id}`);
 
   // "Agendar pela Clinicorp" só aparece com o módulo ligado e a conexão feita.
@@ -75,6 +101,10 @@ export default async function ConfiguracoesSimplesPage({ params }: { params: Pro
         canais={canais}
         readOnly={ROLE_RANK[activeOrg.role] < ROLE_RANK.admin}
         organizationTimezone={fusoUtilizavel(activeOrg.timezone)}
+        materiais={materiais}
+        draft={draft}
+        published={published}
+        canalSugerido={canalSugerido && canais.some((c) => c.id === canalSugerido) ? canalSugerido : null}
       />
     </div>
   );

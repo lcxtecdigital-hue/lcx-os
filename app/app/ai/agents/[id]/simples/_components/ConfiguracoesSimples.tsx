@@ -35,6 +35,8 @@ import { FERRAMENTAS_CLINICORP } from "@/lib/mcp/tools/catalogo/clinicorp";
 import { CODIGO_NOME_DE_AGENTE_EM_USO, NOME_DE_AGENTE_EM_USO } from "@/lib/ai/agents/nome-repetido";
 
 import { buildState, toVersionPayload, type FormState } from "../../_components/AgentForm";
+import { BasesDoAgente, type MaterialDoAcervo } from "../../_components/BasesDoAgente";
+import { TestPanel } from "../../_components/TestPanel";
 import { publishAgentAction, saveAgentDraftAction } from "../../_actions";
 
 interface Props {
@@ -45,6 +47,13 @@ interface Props {
   organizationTimezone: string;
   /** Módulo `clinicorp` ligado e conexão feita: mostra "Agendar pela Clinicorp". */
   clinicorpDisponivel?: boolean;
+  /** Material da organização que o agente pode consultar. */
+  materiais?: MaterialDoAcervo[];
+  /** Versões salvas, para o chat de teste (ele testa o que está SALVO). */
+  draft?: AgentVersionRow | null;
+  published?: AgentVersionRow | null;
+  /** Canal escolhido ao chegar de Conexões (`?canal=`): já vem marcado, falta salvar. */
+  canalSugerido?: string | null;
 }
 
 const SELECT =
@@ -64,11 +73,25 @@ function Linha(props: { titulo: string; ajuda: string; children: React.ReactNode
   );
 }
 
-export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizationTimezone, clinicorpDisponivel = false }: Props) {
+export function ConfiguracoesSimples({
+  agent,
+  base,
+  canais,
+  readOnly,
+  organizationTimezone,
+  clinicorpDisponivel = false,
+  materiais = [],
+  draft = null,
+  published = null,
+  canalSugerido = null,
+}: Props) {
   const t = useT();
   const router = useRouter();
   const inicial = React.useMemo(() => buildState({ agent, version: base, t }), [agent, base, t]);
-  const [form, setForm] = React.useState<FormState>(inicial);
+  const [form, setForm] = React.useState<FormState>(() =>
+    canalSugerido ? { ...inicial, channel_session_id: canalSugerido } : inicial,
+  );
+  const canalMudouAoChegar = !!canalSugerido && canalSugerido !== inicial.channel_session_id;
   const [salvando, setSalvando] = React.useState(false);
   const [erroNoNome, setErroNoNome] = React.useState<string | null>(null);
   const patch = (p: Partial<FormState>) => setForm((f) => ({ ...f, ...p }));
@@ -167,6 +190,12 @@ export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizati
           {t("Abrir modo avançado")}
         </Link>
       </div>
+
+      {canalMudouAoChegar && (
+        <Card className="border-primary/40 bg-primary/5 p-4 text-sm" data-testid="canal-sugerido">
+          {t("O canal escolhido já está marcado abaixo. Confira e clique em \"Salvar e publicar\" para o agente passar a responder nele. Cada agente atende um canal por vez: o canal anterior dele fica sem este agente.")}
+        </Card>
+      )}
 
       <Card className="space-y-3 p-5">
         <h2 className="text-sm font-semibold">{t("Perfil")}</h2>
@@ -376,6 +405,31 @@ export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizati
         </Linha>
       </Card>
 
+      <Card className="space-y-3 p-5" data-testid="conhecimento-simples">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold">{t("Conhecimento")}</h2>
+            <p className="text-xs text-muted-foreground">
+              {t("Materiais que o agente consulta para responder: tabela de preços, serviços, perguntas frequentes. Envie um PDF, cole um texto ou informe o site.")}
+            </p>
+          </div>
+          <Link href="/app/ai/knowledge/sources" target="_blank" className="text-sm underline">
+            {t("Enviar material")}
+          </Link>
+        </div>
+        <BasesDoAgente
+          materiais={materiais}
+          value={form.knowledge_source_ids}
+          onChange={(ids) => patch({ knowledge_source_ids: ids })}
+          agentId={agent.id}
+          modoInicial={(agent.config ?? {}).knowledge_mode}
+          disabled={readOnly}
+        />
+        <p className="text-xs text-muted-foreground">
+          {t("Enviou um material agora? Recarregue esta página para ele aparecer na lista e marque-o.")}
+        </p>
+      </Card>
+
       {!readOnly && (
         <div className="flex justify-end">
           <Button type="button" disabled={!podeSalvar} onClick={() => void salvarEPublicar()}>
@@ -383,6 +437,16 @@ export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizati
           </Button>
         </div>
       )}
+
+      <Card className="space-y-3 p-5" data-testid="teste-simples">
+        <div>
+          <h2 className="text-sm font-semibold">{t("Testar o agente")}</h2>
+          <p className="text-xs text-muted-foreground">
+            {t("Converse como se fosse um cliente. Nada é enviado de verdade. O teste usa a versão SALVA: depois de mudar algo acima, clique em \"Salvar e publicar\" e teste de novo.")}
+          </p>
+        </div>
+        <TestPanel agent={agent} draft={draft} published={published} readOnly={readOnly} channelSessions={canais} />
+      </Card>
     </div>
   );
 }

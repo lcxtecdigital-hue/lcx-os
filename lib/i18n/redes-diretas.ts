@@ -24,4 +24,9 @@ export const TEXTOS_REDES_DIRETAS = {
   "Escolha um nome para o canal": { es: "Elige un nombre para el canal" },
   "Abrindo a Meta…": { es: "Abriendo Meta…" },
   "Criar canal e conectar": { es: "Crear canal y conectar" },
+  "Nenhum agente respondendo": { es: "Ningún agente respondiendo" },
+  "Escolher o agente que responde esta conta": { es: "Elegir el agente que responde esta cuenta" },
+  "Trocar agente…": { es: "Cambiar agente…" },
+  "Escolher agente…": { es: "Elegir agente…" },
+  "+ Criar agente novo": { es: "+ Crear agente nuevo" },
 } as const;
