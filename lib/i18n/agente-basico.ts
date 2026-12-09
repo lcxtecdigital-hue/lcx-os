@@ -132,4 +132,12 @@ export const TEXTOS_AGENTE_BASICO = {
   "Crie um funil primeiro para o agente ter onde gravar as respostas.": { es: "Crea primero un embudo para que el agente tenga dónde guardar las respuestas." },
   "Funil onde as respostas são gravadas": { es: "Embudo donde se guardan las respuestas" },
   "Este funil ainda não tem campos. Em \"Criar ou editar campos\", adicione por exemplo: Procedimento de interesse, Convênio e Como conheceu a clínica. Depois recarregue esta página.": { es: "Este embudo aún no tiene campos. En \"Crear o editar campos\", agrega por ejemplo: Procedimiento de interés, Seguro médico y Cómo conoció la clínica. Después recarga esta página." },
+  "Conectar agendas": { es: "Conectar agendas" },
+  "Agenda Clinicorp conectada": { es: "Agenda Clinicorp conectada" },
+  "— o agente de IA consulta os horários livres e marca as consultas direto na Clinicorp.": { es: "— el agente de IA consulta los horarios libres y agenda las citas directamente en Clinicorp." },
+  "Conecte a agenda da Clinicorp para o agente de IA marcar consultas direto na agenda da clínica.": { es: "Conecta la agenda de Clinicorp para que el agente de IA agende citas directamente en la agenda de la clínica." },
+  "Conectar Agenda Clinicorp": { es: "Conectar Agenda Clinicorp" },
+  "Conecte a agenda da Clinicorp para o agente marcar consultas direto na agenda da clínica.": { es: "Conecta la agenda de Clinicorp para que el agente agende citas directamente en la agenda de la clínica." },
+  "Nenhum canal conectado ainda. Conecte um WhatsApp, Instagram ou Messenger e volte para publicar.": { es: "Ningún canal conectado todavía. Conecta un WhatsApp, Instagram o Messenger y vuelve para publicar." },
+  "Conectar canal": { es: "Conectar canal" },
 } as const;

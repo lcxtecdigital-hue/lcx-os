@@ -350,10 +350,10 @@ export function AssistenteBasico({ cerebro, canais, canalInicial = null }: Props
             {canais.length === 0 ? (
               <div className="space-y-2 text-sm">
                 <p className="text-muted-foreground">
-                  {t("Nenhum WhatsApp conectado ainda. Conecte a instância e volte para publicar.")}
+                  {t("Nenhum canal conectado ainda. Conecte um WhatsApp, Instagram ou Messenger e volte para publicar.")}
                 </p>
                 <Link href="/app/connections" className="text-primary underline">
-                  {t("Conectar WhatsApp")}
+                  {t("Conectar canal")}
                 </Link>
               </div>
             ) : (

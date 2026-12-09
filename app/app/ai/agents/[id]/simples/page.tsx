@@ -107,13 +107,14 @@ export default async function ConfiguracoesSimplesPage({
   if (!base) redirect(`/app/ai/agents/${id}`);
 
   // "Agendar pela Clinicorp" só aparece com o módulo ligado e a conexão feita.
-  const clinicorp =
-    (await moduloLigado(createAdminClient(), "clinicorp")) && (await estadoDaConexao(activeOrg.orgId)).conectada;
+  const clinicorpModulo = await moduloLigado(createAdminClient(), "clinicorp");
+  const clinicorp = clinicorpModulo && (await estadoDaConexao(activeOrg.orgId)).conectada;
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">
       <ConfiguracoesSimples
         clinicorpDisponivel={clinicorp}
+        clinicorpModulo={clinicorpModulo}
         agent={agent}
         base={base}
         canais={canais}

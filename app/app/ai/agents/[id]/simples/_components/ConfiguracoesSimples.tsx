@@ -48,6 +48,8 @@ interface Props {
   organizationTimezone: string;
   /** Módulo `clinicorp` ligado e conexão feita: mostra "Agendar pela Clinicorp". */
   clinicorpDisponivel?: boolean;
+  /** Módulo `clinicorp` ligado (conectada ou não): sem conexão, mostra o atalho para conectar. */
+  clinicorpModulo?: boolean;
   /** Material da organização que o agente pode consultar. */
   materiais?: MaterialDoAcervo[];
   /** Versões salvas, para o chat de teste (ele testa o que está SALVO). */
@@ -83,6 +85,7 @@ export function ConfiguracoesSimples({
   readOnly,
   organizationTimezone,
   clinicorpDisponivel = false,
+  clinicorpModulo = false,
   materiais = [],
   draft = null,
   published = null,
@@ -414,7 +417,22 @@ export function ConfiguracoesSimples({
             ajuda={t("O agente consulta horários livres, cadastra o paciente e conclui o agendamento na Clinicorp, sempre confirmando com o cliente antes.")}
             htmlFor="simples-clinicorp"
           >
-            <Switch id="simples-clinicorp" checked={clinicorpLigada} disabled={readOnly} onCheckedChange={ligarClinicorp} />
+            <div className="flex items-center gap-3">
+              <Link href="/app/integrations/clinicorp" className="text-xs underline">
+                {t("Configurar")}
+              </Link>
+              <Switch id="simples-clinicorp" checked={clinicorpLigada} disabled={readOnly} onCheckedChange={ligarClinicorp} />
+            </div>
+          </Linha>
+        )}
+        {!clinicorpDisponivel && clinicorpModulo && (
+          <Linha
+            titulo={t("Agendar pela Clinicorp")}
+            ajuda={t("Conecte a agenda da Clinicorp para o agente marcar consultas direto na agenda da clínica.")}
+          >
+            <Link href="/app/integrations/clinicorp" className="text-sm underline" data-testid="conectar-clinicorp-simples">
+              {t("Conectar Agenda Clinicorp")}
+            </Link>
           </Linha>
         )}
 

@@ -24,6 +24,9 @@ import { nomeDoContato, type ContatoNomeavel } from "@/lib/contacts/rotulo-do-co
 import { logger } from "@/lib/logger";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { moduloLigado } from "@/lib/instalacao/modulos";
+import { estadoDaConexao } from "@/lib/clinicorp/service";
 
 import type { Agendamento as AgendamentoDaTela } from "@/components/agenda/tipos";
 
@@ -286,6 +289,10 @@ export default async function AgendaPage() {
   const outlookConfigurado = await microsoftEstaConfigurada();
 
   const googleConfigurado = await googleEstaConfigurado();
+  // Clinicorp (módulo opcional): o cartão só existe com o módulo ligado.
+  const clinicorp = (await moduloLigado(createAdminClient(), "clinicorp"))
+    ? { conectada: (await estadoDaConexao(activeOrg.orgId)).conectada }
+    : null;
   const faltaNoGoogle = googleConfigurado ? [] : await faltaParaConectarOGoogle();
 
   // ─── A CAMADA "DATAS DOS NEGÓCIOS" (#3221, escolha guardada pela #4436) ────
@@ -358,6 +365,7 @@ export default async function AgendaPage() {
       // e no campo dela, em qualquer aparelho. Saneada logo acima.
       escolhaDaCamada={escolhaDaCamada}
       googleConfigurado={googleConfigurado}
+      clinicorp={clinicorp}
       outlook={{
         configurado: outlookConfigurado,
         conta: contasDoOutlook?.map((c) => c.account_email).join(", ") || null,

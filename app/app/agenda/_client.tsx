@@ -17,6 +17,7 @@ import { AvisoDaConexaoGoogle } from "./_components/AvisoDaConexaoGoogle";
 import { CamadaDatasDosNegocios } from "./_components/CamadaDatasDosNegocios";
 import { CartaoDaConexaoGoogle } from "./_components/CartaoDaConexaoGoogle";
 import { CartaoDaConexaoOutlook } from "./_components/CartaoDaConexaoOutlook";
+import { CartaoDaClinicorp } from "./_components/CartaoDaClinicorp";
 
 import { AgendaInterativa } from "@/components/agenda/AgendaInterativa";
 import { PainelDoDia } from "@/components/agenda/PainelDoDia";
@@ -103,6 +104,7 @@ export function AgendaClient({
   usuarioId,
   googleConfigurado,
   outlook,
+  clinicorp = null,
   contaConectada,
   enderecoDeRetorno,
   faltaNoGoogle,
@@ -130,6 +132,8 @@ export function AgendaClient({
   usuarioId: string;
   googleConfigurado: boolean;
   outlook?: { configurado: boolean; conta: string | null; precisaReconectar: boolean };
+  /** Módulo `clinicorp` ligado: `null` = desligado (o cartão não aparece). */
+  clinicorp?: { conectada: boolean } | null;
   contaConectada?: string | null;
   enderecoDeRetorno?: string;
   faltaNoGoogle: string[];
@@ -730,6 +734,8 @@ export function AgendaClient({
         <EntradaDaAgenda onContext={onContext} />
       </React.Suspense>
 
+      <h2 className="text-sm font-semibold text-text-muted">{t("Conectar agendas")}</h2>
+      {clinicorp && <CartaoDaClinicorp conectada={clinicorp.conectada} />}
       <CartaoDaConexaoGoogle
         configurado={googleConfigurado}
         falta={faltaNoGoogle}
