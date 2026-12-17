@@ -95,3 +95,14 @@ describe("escopo das escritas do turno", () => {
     expect(recusa.permitido).toBe(false);
   });
 });
+
+describe("assinante da conta Clinicorp", () => {
+  it("acha o id em objeto, lista, data embrulhada e grafia corrigida", async () => {
+    const { assinanteDaResposta } = await import("@/lib/clinicorp/service");
+    expect(assinanteDaResposta({ SubscriberBussinessUID: "abc" })).toBe("abc");
+    expect(assinanteDaResposta([{ SubscriberBusinessUID: "x1" }])).toBe("x1");
+    expect(assinanteDaResposta({ data: [{ subscriber_id: 42 }] })).toBe("42");
+    expect(assinanteDaResposta({ Namespace: "n" })).toBeNull();
+    expect(assinanteDaResposta(null)).toBeNull();
+  });
+});

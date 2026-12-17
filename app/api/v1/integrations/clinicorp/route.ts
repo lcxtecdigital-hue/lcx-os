@@ -53,7 +53,7 @@ function recusa(e: unknown, requestId: string) {
     if (e.codigo === "credencial_recusada")
       return fail("credencial_recusada", "A Clinicorp recusou o Usuário API e o Token API. Confira os dois e se a integração via API está ativada.", 422, { requestId, headers });
     if (e.codigo === "sem_assinante")
-      return fail("sem_assinante", "A credencial foi aceita, mas a Clinicorp não devolveu o assinante.", 422, { requestId, headers });
+      return fail("sem_assinante", "A credencial foi aceita, mas nenhuma clínica foi encontrada nessa conta. Confira se o Usuário API é o da clínica e se a integração via API está ativada.", 422, { requestId, headers });
     return fail("clinicorp_indisponivel", "A Clinicorp não respondeu agora. Tente novamente em instantes.", 502, { requestId, headers });
   }
   throw e;

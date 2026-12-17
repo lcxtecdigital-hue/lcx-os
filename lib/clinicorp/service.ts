@@ -6,6 +6,7 @@
  * organização que veio de fonte confiável (sessão ou contexto do turno).
  */
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logger } from "@/lib/logger";
 import { decryptWebhookSecret, encryptWebhookSecret } from "@/lib/webhooks/secrets";
 
 import {
@@ -77,27 +78,79 @@ export interface DescobertaDaConta {
   profissionais: Array<{ id: number; nome: string }>;
 }
 
+/**
+ * O id do assinante dentro da resposta de `group/list_subscribers`, aceitando as
+ * formas que a API devolve na prática: objeto, lista, embrulhado em `data`, e a
+ * chave com ou sem o erro de grafia da documentação (`SubscriberBussinessUID`).
+ */
+export function assinanteDaResposta(resposta: unknown): string | null {
+  const achados: string[] = [];
+  const visitar = (v: unknown, nivel: number) => {
+    if (nivel > 4 || v === null || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      for (const item of v) visitar(item, nivel + 1);
+      return;
+    }
+    for (const [chave, valor] of Object.entries(v as Record<string, unknown>)) {
+      if (/^subscriber.*(uid|id)$/i.test(chave) && (typeof valor === "string" || typeof valor === "number")) {
+        const texto = String(valor).trim();
+        if (texto) achados.push(texto);
+      } else {
+        visitar(valor, nivel + 1);
+      }
+    }
+  };
+  if (typeof resposta === "string" && resposta.trim()) return resposta.trim();
+  visitar(resposta, 0);
+  return achados[0] ?? null;
+}
+
+/** Só a FORMA da resposta (tipos e chaves), nunca os valores — para o log de diagnóstico. */
+function formatoDaResposta(v: unknown): string {
+  if (Array.isArray(v)) return `lista(${v.length})[${v[0] && typeof v[0] === "object" ? Object.keys(v[0]).join(",") : typeof v[0]}]`;
+  if (v && typeof v === "object") return `objeto{${Object.keys(v).join(",")}}`;
+  return typeof v;
+}
+
 /** Testa a credencial e descobre assinante, clínicas e profissionais. */
 export async function descobrirConta(creds: CredenciaisClinicorp): Promise<DescobertaDaConta> {
   const assinantes = await pedirAClinicorp<unknown>(creds, "GET", "group/list_subscribers");
-  const lista = Array.isArray(assinantes) ? assinantes : assinantes ? [assinantes] : [];
-  const subscriberId = lista
-    .map((a) => (a && typeof a === "object" ? (a as Record<string, unknown>).SubscriberBussinessUID : null))
-    .find((v): v is string => typeof v === "string" && v.length > 0);
+  // Sem o campo na resposta, o id do assinante costuma ser o próprio "Usuário API"
+  // (o ID de acesso ao sistema). A lista de clínicas abaixo confirma se ele vale.
+  const subscriberId = assinanteDaResposta(assinantes) ?? creds.usuario.trim();
   if (!subscriberId) throw new ErroClinicorp(200, "sem_assinante");
 
   const [clinicasBruto, profBruto] = await Promise.all([
-    pedirAClinicorp<unknown>(creds, "GET", "business/list", { consulta: { subscriber_id: subscriberId } }),
+    pedirAClinicorp<unknown>(creds, "GET", "business/list", { consulta: { subscriber_id: subscriberId } }).catch((e: unknown) => {
+      // Assinante errado volta erro da API, não "credencial recusada": é o mesmo desfecho.
+      if (e instanceof ErroClinicorp && e.codigo === "credencial_recusada") throw e;
+      logger.warn("clinicorp: business/list recusou o assinante", { formato: formatoDaResposta(assinantes) });
+      throw new ErroClinicorp(200, "sem_assinante");
+    }),
     pedirAClinicorp<unknown>(creds, "GET", "professional/list_all_professionals"),
   ]);
-  const clinicas = (Array.isArray(clinicasBruto) ? clinicasBruto : [])
+  const listaDeClinicas = Array.isArray(clinicasBruto)
+    ? clinicasBruto
+    : Array.isArray((clinicasBruto as { data?: unknown } | null)?.data)
+      ? ((clinicasBruto as { data: unknown[] }).data)
+      : [];
+  const clinicas = listaDeClinicas
     .map((c) => c as Record<string, unknown>)
     .filter((c) => Number.isInteger(Number(c?.id)))
     .map((c) => ({ id: Number(c.id), nome: String(c.Name ?? c.BusinessName ?? `Clínica ${c.id}`) }));
-  const profissionais = (Array.isArray(profBruto) ? profBruto : [])
+  const listaDeProf = Array.isArray(profBruto)
+    ? profBruto
+    : Array.isArray((profBruto as { data?: unknown } | null)?.data)
+      ? ((profBruto as { data: unknown[] }).data)
+      : [];
+  const profissionais = listaDeProf
     .map((p) => p as Record<string, unknown>)
     .filter((p) => Number.isInteger(Number(p?.id)) && Number(p.id) > 0)
     .map((p) => ({ id: Number(p.id), nome: String(p.name ?? p.Name ?? `Profissional ${p.id}`) }));
+  if (clinicas.length === 0) {
+    logger.warn("clinicorp: nenhuma clínica para o assinante", { formato: formatoDaResposta(assinantes) });
+    throw new ErroClinicorp(200, "sem_assinante");
+  }
   return { subscriberId, clinicas, profissionais };
 }
 
