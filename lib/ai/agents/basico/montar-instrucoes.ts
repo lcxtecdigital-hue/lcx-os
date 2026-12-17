@@ -81,7 +81,7 @@ export function montarInstrucoes(r: RespostasDoBasico): string {
 
   const partes = [
     `# Quem você é`,
-    `Você é ${nome}, assistente virtual da empresa ${empresa}, atendendo clientes pelo WhatsApp.`,
+    `Você é ${nome}, assistente virtual da empresa ${empresa}, atendendo clientes pelas mensagens (WhatsApp, Instagram ou Messenger).`,
     `Apresente-se pelo nome na primeira mensagem da conversa. Responda sempre em português do Brasil.`,
     ``,
     `# Sobre a empresa`,
@@ -92,7 +92,7 @@ export function montarInstrucoes(r: RespostasDoBasico): string {
     ``,
     `# Como se comunicar`,
     ESTILO[r.tom],
-    `Escreva mensagens curtas, próprias para WhatsApp: no máximo 3 parágrafos pequenos por resposta. Faça uma pergunta de cada vez.`,
+    `Escreva mensagens curtas, próprias para conversa por mensagem: no máximo 3 parágrafos pequenos por resposta. Faça uma pergunta de cada vez.`,
   ];
 
   if (comportamento) {

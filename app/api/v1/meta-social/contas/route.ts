@@ -23,11 +23,40 @@ export async function GET(): Promise<NextResponse> {
   const requestId = randomUUID();
   const authz = await requireRole("manager", { requestId, resource: "channels_social" });
   if (!authz.ok) return authz.response;
-  const [contas, redes] = await Promise.all([
-    listarContasDiretas(createAdminClient(), authz.org.orgId),
+  const admin = createAdminClient();
+  const [contas, redes, agentesRes] = await Promise.all([
+    listarContasDiretas(admin, authz.org.orgId),
     redesDiretasDisponiveis(),
+    admin
+      .from("ai_agents")
+      .select("id, name, published_version_id")
+      .eq("organization_id", authz.org.orgId)
+      .is("archived_at", null)
+      .order("name"),
   ]);
-  return ok({ contas, redes }, { requestId, headers });
+  // Qual agente PUBLICADO responde cada conta (uma versão atende um canal).
+  const agentes = (agentesRes.data ?? []) as Array<{ id: string; name: string; published_version_id: string | null }>;
+  const publicadas = agentes.map((a) => a.published_version_id).filter((v): v is string => !!v);
+  const versoesRes = publicadas.length
+    ? await admin
+        .from("ai_agent_versions")
+        .select("id, agent_id, channel_session_id")
+        .eq("organization_id", authz.org.orgId)
+        .in("id", publicadas)
+    : null;
+  const agentePorCanal = new Map<string, { id: string; nome: string }>();
+  for (const v of (versoesRes?.data ?? []) as Array<{ agent_id: string; channel_session_id: string | null }>) {
+    const a = agentes.find((x) => x.id === v.agent_id);
+    if (a && v.channel_session_id) agentePorCanal.set(v.channel_session_id, { id: a.id, nome: a.name });
+  }
+  return ok(
+    {
+      contas: contas.map((c) => ({ ...c, agente: agentePorCanal.get(c.id) ?? null })),
+      redes,
+      agentes: agentes.map((a) => ({ id: a.id, nome: a.name })),
+    },
+    { requestId, headers },
+  );
 }
 
 export async function DELETE(req: NextRequest): Promise<NextResponse> {

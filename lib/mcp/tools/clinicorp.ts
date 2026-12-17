@@ -13,6 +13,7 @@
 import { z } from "zod";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { horaValida } from "@/lib/clinicorp/agenda";
 import {
   acharPaciente,
@@ -73,7 +74,7 @@ async function contatoDoTurno(ctx: McpContext): Promise<{ id: string; telefone: 
     .eq("id", ctx.contatoDoTurno)
     .maybeSingle();
   const c = data as { id: string; phone_number: string | null; name: string | null; display_name: string | null } | null;
-  return c ? { id: c.id, telefone: c.phone_number, nome: c.name || c.display_name } : null;
+  return c ? { id: c.id, telefone: c.phone_number, nome: nomeDoContato(c) } : null;
 }
 
 const redigir = (args: Record<string, unknown>) => ({ campos: Object.keys(args).sort() });

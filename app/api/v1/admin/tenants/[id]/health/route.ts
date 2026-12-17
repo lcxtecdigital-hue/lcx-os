@@ -19,6 +19,8 @@ export type HealthStatus = "ok" | "warning" | "critical";
 export interface WahaSession {
   id: string;
   waha_session_name: string | null;
+  display_name: string | null;
+  phone_number: string | null;
   status: string | null;
   last_status_change_at: string | null;
   updated_at: string | null;
@@ -192,8 +194,11 @@ export async function GET(
       // `last_qr_at` não existe em channel_sessions; o equivalente real é
       // `last_status_change_at` (quando a sessão mudou de estado pela última
       // vez — inclusive ao entrar em SCAN_QR_CODE).
-      .select("id, waha_session_name, status, last_status_change_at, updated_at")
-      .eq("organization_id", id),
+      .select("id, waha_session_name, display_name, phone_number, status, last_status_change_at, updated_at")
+      .eq("organization_id", id)
+      // Conexão arquivada (desconectada pelo cliente) não é canal em uso: contá-la
+      // como STOPPED pintava "Crítico" numa empresa que está atendendo normalmente.
+      .is("archived_at", null),
 
     admin
       .from("tenant_integrations")

@@ -52,4 +52,6 @@ export const TEXTOS_CANAL_HOSPEDADO = {
   "Ou use o código de pareamento:": { es: "O usa el código de emparejamiento:" },
   "Gerando…": { es: "Generando…" },
   "Gerar outro QR Code": { es: "Generar otro código QR" },
+  "Alertas de canais": { es: "Alertas de canales" },
+  "conexões com problema": { es: "conexiones con problemas" },
 } as const;

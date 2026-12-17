@@ -32,9 +32,12 @@ import {
   tempoDoSeletor,
 } from "@/lib/ai/agents/basico/opcoes";
 import { FERRAMENTAS_CLINICORP } from "@/lib/mcp/tools/catalogo/clinicorp";
+import { FERRAMENTAS_DA_COLETA, aplicarColeta, chavesDaColeta, semColeta } from "@/lib/ai/agents/basico/coleta";
 import { CODIGO_NOME_DE_AGENTE_EM_USO, NOME_DE_AGENTE_EM_USO } from "@/lib/ai/agents/nome-repetido";
 
 import { buildState, toVersionPayload, type FormState } from "../../_components/AgentForm";
+import { BasesDoAgente, type MaterialDoAcervo } from "../../_components/BasesDoAgente";
+import { TestPanel } from "../../_components/TestPanel";
 import { publishAgentAction, saveAgentDraftAction } from "../../_actions";
 
 interface Props {
@@ -45,6 +48,17 @@ interface Props {
   organizationTimezone: string;
   /** Módulo `clinicorp` ligado e conexão feita: mostra "Agendar pela Clinicorp". */
   clinicorpDisponivel?: boolean;
+  /** Módulo `clinicorp` ligado (conectada ou não): sem conexão, mostra o atalho para conectar. */
+  clinicorpModulo?: boolean;
+  /** Material da organização que o agente pode consultar. */
+  materiais?: MaterialDoAcervo[];
+  /** Versões salvas, para o chat de teste (ele testa o que está SALVO). */
+  draft?: AgentVersionRow | null;
+  published?: AgentVersionRow | null;
+  /** Canal escolhido ao chegar de Conexões (`?canal=`): já vem marcado, falta salvar. */
+  canalSugerido?: string | null;
+  /** Funis da organização com os campos do negócio (coleta de dados). */
+  funis?: Array<{ id: string; nome: string; padrao: boolean; campos: Array<{ key: string; label: string }> }>;
 }
 
 const SELECT =
@@ -64,11 +78,38 @@ function Linha(props: { titulo: string; ajuda: string; children: React.ReactNode
   );
 }
 
-export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizationTimezone, clinicorpDisponivel = false }: Props) {
+export function ConfiguracoesSimples({
+  agent,
+  base,
+  canais,
+  readOnly,
+  organizationTimezone,
+  clinicorpDisponivel = false,
+  clinicorpModulo = false,
+  materiais = [],
+  draft = null,
+  published = null,
+  canalSugerido = null,
+  funis = [],
+}: Props) {
   const t = useT();
   const router = useRouter();
   const inicial = React.useMemo(() => buildState({ agent, version: base, t }), [agent, base, t]);
-  const [form, setForm] = React.useState<FormState>(inicial);
+  // "Comportamento" mostra só o texto da pessoa; a seção da coleta é montada ao salvar.
+  const [form, setForm] = React.useState<FormState>(() => ({
+    ...inicial,
+    system_prompt: semColeta(inicial.system_prompt),
+    ...(canalSugerido ? { channel_session_id: canalSugerido } : {}),
+  }));
+  const [funilDaColeta, setFunilDaColeta] = React.useState<string>(
+    () => inicial.pipeline_ids.find((id) => funis.some((f) => f.id === id)) ?? funis.find((f) => f.padrao)?.id ?? funis[0]?.id ?? "",
+  );
+  const [coletar, setColetar] = React.useState<string[]>(() => chavesDaColeta(inicial.system_prompt));
+  const camposDoFunilEscolhido = funis.find((f) => f.id === funilDaColeta)?.campos ?? [];
+  function alternarColeta(chave: string) {
+    setColetar((atual) => (atual.includes(chave) ? atual.filter((c) => c !== chave) : [...atual, chave]));
+  }
+  const canalMudouAoChegar = !!canalSugerido && canalSugerido !== inicial.channel_session_id;
   const [salvando, setSalvando] = React.useState(false);
   const [erroNoNome, setErroNoNome] = React.useState<string | null>(null);
   const patch = (p: Partial<FormState>) => setForm((f) => ({ ...f, ...p }));
@@ -135,7 +176,19 @@ export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizati
     }
     setSalvando(true);
     try {
-      const salvo = await saveAgentDraftAction(agent.id, toVersionPayload(form), cadastro.data);
+      // Coleta de dados: a seção do prompt + o funil + as ferramentas do negócio.
+      const campos = camposDoFunilEscolhido.filter((c) => coletar.includes(c.key));
+      const final: FormState = {
+        ...form,
+        system_prompt: aplicarColeta(form.system_prompt, campos),
+        ...(campos.length > 0
+          ? {
+              pipeline_ids: form.pipeline_ids.includes(funilDaColeta) ? form.pipeline_ids : [...form.pipeline_ids, funilDaColeta],
+              tool_ids: [...new Set([...form.tool_ids, ...FERRAMENTAS_DA_COLETA])],
+            }
+          : {}),
+      };
+      const salvo = await saveAgentDraftAction(agent.id, toVersionPayload(final), cadastro.data);
       if (!salvo.ok) {
         if (salvo.error === CODIGO_NOME_DE_AGENTE_EM_USO) {
           setErroNoNome(t(NOME_DE_AGENTE_EM_USO));
@@ -167,6 +220,12 @@ export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizati
           {t("Abrir modo avançado")}
         </Link>
       </div>
+
+      {canalMudouAoChegar && (
+        <Card className="border-primary/40 bg-primary/5 p-4 text-sm" data-testid="canal-sugerido">
+          {t("O canal escolhido já está marcado abaixo. Confira e clique em \"Salvar e publicar\" para o agente passar a responder nele. Cada agente atende um canal por vez: o canal anterior dele fica sem este agente.")}
+        </Card>
+      )}
 
       <Card className="space-y-3 p-5">
         <h2 className="text-sm font-semibold">{t("Perfil")}</h2>
@@ -358,7 +417,22 @@ export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizati
             ajuda={t("O agente consulta horários livres, cadastra o paciente e conclui o agendamento na Clinicorp, sempre confirmando com o cliente antes.")}
             htmlFor="simples-clinicorp"
           >
-            <Switch id="simples-clinicorp" checked={clinicorpLigada} disabled={readOnly} onCheckedChange={ligarClinicorp} />
+            <div className="flex items-center gap-3">
+              <Link href="/app/integrations/clinicorp" className="text-xs underline">
+                {t("Configurar")}
+              </Link>
+              <Switch id="simples-clinicorp" checked={clinicorpLigada} disabled={readOnly} onCheckedChange={ligarClinicorp} />
+            </div>
+          </Linha>
+        )}
+        {!clinicorpDisponivel && clinicorpModulo && (
+          <Linha
+            titulo={t("Agendar pela Clinicorp")}
+            ajuda={t("Conecte a agenda da Clinicorp para o agente marcar consultas direto na agenda da clínica.")}
+          >
+            <Link href="/app/integrations/clinicorp" className="text-sm underline" data-testid="conectar-clinicorp-simples">
+              {t("Conectar Agenda Clinicorp")}
+            </Link>
           </Linha>
         )}
 
@@ -376,6 +450,91 @@ export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizati
         </Linha>
       </Card>
 
+      <Card className="space-y-3 p-5" data-testid="coleta-simples">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold">{t("O que o agente deve perguntar")}</h2>
+            <p className="text-xs text-muted-foreground">
+              {t("Marque as informações que o agente descobre na conversa. Cada resposta é gravada sozinha no card do cliente no funil, e a equipe vê sem ler a conversa.")}
+            </p>
+          </div>
+          <Link href="/app/settings/tenant/pipelines" target="_blank" className="text-sm underline">
+            {t("Criar ou editar campos")}
+          </Link>
+        </div>
+        {funis.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("Crie um funil primeiro para o agente ter onde gravar as respostas.")}</p>
+        ) : (
+          <>
+            {funis.length > 1 && (
+              <div className="space-y-1">
+                <Label htmlFor="simples-funil-coleta">{t("Funil onde as respostas são gravadas")}</Label>
+                <select
+                  id="simples-funil-coleta"
+                  className={SELECT}
+                  value={funilDaColeta}
+                  disabled={readOnly}
+                  onChange={(e) => {
+                    setFunilDaColeta(e.target.value);
+                    setColetar([]);
+                  }}
+                >
+                  {funis.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {camposDoFunilEscolhido.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {t("Este funil ainda não tem campos. Em \"Criar ou editar campos\", adicione por exemplo: Procedimento de interesse, Convênio e Como conheceu a clínica. Depois recarregue esta página.")}
+              </p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {camposDoFunilEscolhido.map((c) => (
+                  <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={coletar.includes(c.key)}
+                      disabled={readOnly}
+                      onChange={() => alternarColeta(c.key)}
+                    />
+                    {c.label}
+                  </label>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+
+      <Card className="space-y-3 p-5" data-testid="conhecimento-simples">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold">{t("Conhecimento")}</h2>
+            <p className="text-xs text-muted-foreground">
+              {t("Materiais que o agente consulta para responder: tabela de preços, serviços, perguntas frequentes. Envie um PDF, cole um texto ou informe o site.")}
+            </p>
+          </div>
+          <Link href="/app/ai/knowledge/sources" target="_blank" className="text-sm underline">
+            {t("Enviar material")}
+          </Link>
+        </div>
+        <BasesDoAgente
+          materiais={materiais}
+          value={form.knowledge_source_ids}
+          onChange={(ids) => patch({ knowledge_source_ids: ids })}
+          agentId={agent.id}
+          modoInicial={(agent.config ?? {}).knowledge_mode}
+          disabled={readOnly}
+        />
+        <p className="text-xs text-muted-foreground">
+          {t("Enviou um material agora? Recarregue esta página para ele aparecer na lista e marque-o.")}
+        </p>
+      </Card>
+
       {!readOnly && (
         <div className="flex justify-end">
           <Button type="button" disabled={!podeSalvar} onClick={() => void salvarEPublicar()}>
@@ -383,6 +542,16 @@ export function ConfiguracoesSimples({ agent, base, canais, readOnly, organizati
           </Button>
         </div>
       )}
+
+      <Card className="space-y-3 p-5" data-testid="teste-simples">
+        <div>
+          <h2 className="text-sm font-semibold">{t("Testar o agente")}</h2>
+          <p className="text-xs text-muted-foreground">
+            {t("Converse como se fosse um cliente. Nada é enviado de verdade. O teste usa a versão SALVA: depois de mudar algo acima, clique em \"Salvar e publicar\" e teste de novo.")}
+          </p>
+        </div>
+        <TestPanel agent={agent} draft={draft} published={published} readOnly={readOnly} channelSessions={canais} />
+      </Card>
     </div>
   );
 }

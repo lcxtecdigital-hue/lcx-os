@@ -348,7 +348,7 @@ export async function listarContasDiretas(admin: SupabaseClient, organizationId:
   return ((data ?? []) as Array<{ id: string; display_name: string | null; status: string; metadata: Record<string, unknown> | null }>).map(
     (l) => ({
       id: l.id,
-      nome: l.display_name ?? "",
+      nome: l.display_name ? l.display_name : "",
       status: l.status,
       rede: typeof l.metadata?.social_platform === "string" ? (l.metadata.social_platform as string) : null,
       usuario: typeof l.metadata?.social_username === "string" ? (l.metadata.social_username as string) : null,

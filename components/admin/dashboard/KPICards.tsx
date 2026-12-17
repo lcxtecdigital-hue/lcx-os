@@ -67,18 +67,10 @@ export function KPICards({ kpis }: KPICardsProps) {
         accent={kpis.conv_pending_10min > 0}
       />
       <KPICard
-        // SEM `t()`, e não é esquecimento: "Alertas WAHA" é nome próprio, e o
-        // espanhol seria idêntico — a entrada no dicionário não mudaria uma
-        // letra na tela. O que ela mudaria é a superfície: `lint:channels`
-        // proíbe nomear o provider fora de `lib/channels/`, este arquivo já é
-        // dívida DECLARADA (issue #118) e o dicionário não era. Traduzir aqui
-        // espalharia o acoplamento para um arquivo novo em troca de nada.
-        //
-        // Quando o rótulo virar neutro de canal (Fase 3a, junto do seletor de
-        // canal), ele passa a ter tradução de verdade e volta para `t()`.
-        label="Alertas WAHA"
+        // Rótulo neutro: a instalação usa vários canais (WhatsApp, Instagram, Messenger).
+        label={t("Alertas de canais")}
         value={kpis.waha_ban_alerts}
-        subtitle={t("sessões com problema")}
+        subtitle={t("conexões com problema")}
         Icon={WifiSlash}
         accent={kpis.waha_ban_alerts > 0}
       />

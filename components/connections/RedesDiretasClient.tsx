@@ -8,7 +8,7 @@
  */
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -28,11 +28,19 @@ interface Conta {
   status: string;
   rede: string | null;
   usuario: string | null;
+  /** Agente publicado que responde esta conta, se houver. */
+  agente: { id: string; nome: string } | null;
 }
+interface AgenteDaLista {
+  id: string;
+  nome: string;
+}
+const NOVO_AGENTE = "__novo__";
 
 export function RedesDiretasClient() {
   const t = useT();
   const params = useSearchParams();
+  const router = useRouter();
   const qc = useQueryClient();
   const [aberta, setAberta] = useState<Rede | null>(null);
   const [nome, setNome] = useState("");
@@ -41,8 +49,17 @@ export function RedesDiretasClient() {
 
   const { data } = useQuery({
     queryKey: ["redes-diretas"],
-    queryFn: () => apiClient.get<{ data: { contas: Conta[]; redes: Rede[] } }>("/api/v1/meta-social/contas"),
+    queryFn: () => apiClient.get<{ data: { contas: Conta[]; redes: Rede[]; agentes?: AgenteDaLista[] } }>("/api/v1/meta-social/contas"),
   });
+  const agentes = data?.data.agentes ?? [];
+  /** Escolher o agente leva à tela "Configurar" dele com o canal já marcado: lá a pessoa confere e publica. */
+  const escolherAgente = (contaId: string, agenteId: string) => {
+    if (!agenteId) return;
+    const canal = encodeURIComponent(contaId);
+    router.push(
+      agenteId === NOVO_AGENTE ? `/app/ai/agents/basico?canal=${canal}` : `/app/ai/agents/${encodeURIComponent(agenteId)}/simples?canal=${canal}`,
+    );
+  };
   const contas = data?.data.contas ?? [];
   const redes = data?.data.redes ?? [];
 
@@ -126,9 +143,30 @@ export function RedesDiretasClient() {
                   {c.status === "WORKING" ? t("Conectado") : t("Precisa de atenção")}
                 </Badge>
               </div>
-              <Button variant="outline" size="sm" disabled={removendo === c.id} onClick={() => void desconectar(c.id)}>
-                {t("Desconectar")}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted-foreground" data-testid="agente-da-conta">
+                  {c.agente ? `${t("Agente:")} ${c.agente.nome}` : t("Nenhum agente respondendo")}
+                </span>
+                <select
+                  aria-label={t("Escolher o agente que responde esta conta")}
+                  className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                  value=""
+                  onChange={(e) => escolherAgente(c.id, e.target.value)}
+                >
+                  <option value="">{c.agente ? t("Trocar agente…") : t("Escolher agente…")}</option>
+                  {agentes
+                    .filter((a) => a.id !== c.agente?.id)
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.nome}
+                      </option>
+                    ))}
+                  <option value={NOVO_AGENTE}>{t("+ Criar agente novo")}</option>
+                </select>
+                <Button variant="outline" size="sm" disabled={removendo === c.id} onClick={() => void desconectar(c.id)}>
+                  {t("Desconectar")}
+                </Button>
+              </div>
             </div>
           ))}
         </Card>
