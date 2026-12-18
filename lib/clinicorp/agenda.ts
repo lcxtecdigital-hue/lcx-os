@@ -179,3 +179,73 @@ export function lerAgendamentos(resposta: unknown): Array<{ id: number; data: st
       };
     });
 }
+
+/** Um horário OCUPADO na agenda do profissional (ou da unidade inteira). */
+export interface Ocupado {
+  data: string; // YYYY-MM-DD
+  inicio: number; // minutos desde 00:00
+  fim: number;
+}
+
+const marcado = (v: unknown) => typeof v === "string" && v.trim().toUpperCase() === "X";
+
+/**
+ * A agenda do período (`appointment/list` com `includeAssigns`) → o que ocupa o
+ * profissional. Entram: agendamentos não desmarcados/excluídos DELE, e eventos ou
+ * compromissos dele OU da unidade (evento sem `Dentist_PersonId` vale para todos).
+ * Dia inteiro (`AllDay = X`) ocupa o dia todo. Na dúvida, ocupa: oferecer horário
+ * tomado é o pior erro possível aqui.
+ */
+export function lerOcupados(resposta: unknown, profissionalId: number): Ocupado[] {
+  const lista = Array.isArray(resposta)
+    ? resposta
+    : Array.isArray((resposta as { data?: unknown } | null)?.data)
+      ? (resposta as { data: unknown[] }).data
+      : [];
+  const out: Ocupado[] = [];
+  for (const item of lista) {
+    if (!item || typeof item !== "object") continue;
+    const o = item as Record<string, unknown>;
+    if (marcado(o.Canceled) || marcado(o.Deleted)) continue;
+    const dono = Number(o.Dentist_PersonId);
+    const temDono = Number.isFinite(dono) && dono > 0;
+    const tipo = String(o.ItemType ?? "").toUpperCase();
+    const ehEventoOuCompromisso = tipo === "EVENT" || tipo === "ASSIGN";
+    if (temDono && dono !== profissionalId) continue;
+    // Sem profissional: evento da UNIDADE (ocupa todos) ou item que não dá para
+    // atribuir — nos dois casos, ocupa.
+    void ehEventoOuCompromisso;
+    const data =
+      dataIsoDeCompacta(o.AtomicDate) ??
+      (typeof o.date === "string" && /^\d{4}-\d{2}-\d{2}/.test(o.date) ? o.date.slice(0, 10) : null);
+    if (!data) continue;
+    if (marcado(o.AllDay)) {
+      out.push({ data, inicio: 0, fim: 24 * 60 });
+      continue;
+    }
+    const de = typeof o.fromTime === "string" ? o.fromTime.slice(0, 5) : "";
+    const ate = typeof o.toTime === "string" ? o.toTime.slice(0, 5) : "";
+    if (!horaValida(de) || !horaValida(ate)) continue;
+    const a = minutosDe(de);
+    const b = minutosDe(ate);
+    out.push({ data, inicio: Math.min(a, b), fim: Math.max(a, b) === Math.min(a, b) ? Math.min(a, b) + 1 : Math.max(a, b) });
+  }
+  return out;
+}
+
+/** Tira os inícios cuja consulta (início + duração) encosta em algo ocupado. */
+export function semOcupados(dias: DiaLivre[], ocupados: Ocupado[], duracaoMin: number): DiaLivre[] {
+  return dias
+    .map((d) => {
+      const doDia = ocupados.filter((o) => o.data === d.data);
+      return {
+        ...d,
+        horarios: d.horarios.filter((h) => {
+          const ini = minutosDe(h);
+          const fim = ini + duracaoMin;
+          return !doDia.some((o) => ini < o.fim && o.inicio < fim);
+        }),
+      };
+    })
+    .filter((d) => d.horarios.length > 0);
+}

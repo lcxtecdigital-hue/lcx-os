@@ -106,3 +106,28 @@ describe("assinante da conta Clinicorp", () => {
     expect(assinanteDaResposta(null)).toBeNull();
   });
 });
+
+describe("horário ocupado nunca é oferecido", () => {
+  it("tira o que já tem paciente, evento do profissional ou da unidade, e ignora desmarcado", async () => {
+    const { lerOcupados, semOcupados } = await import("@/lib/clinicorp/agenda");
+    const agenda = [
+      { ItemType: "APPOINTMENT", AtomicDate: 20261218, fromTime: "15:00", toTime: "15:30", Dentist_PersonId: 7 },
+      { ItemType: "APPOINTMENT", AtomicDate: 20261218, fromTime: "16:00", toTime: "16:30", Dentist_PersonId: 7, Canceled: "X" },
+      { ItemType: "APPOINTMENT", AtomicDate: 20261218, fromTime: "09:00", toTime: "09:30", Dentist_PersonId: 99 },
+      { ItemType: "EVENT", AtomicDate: 20261219, fromTime: "10:00", toTime: "11:00" },
+      { ItemType: "ASSIGN", AtomicDate: 20261221, AllDay: "X", Dentist_PersonId: 7 },
+    ];
+    const ocupados = lerOcupados(agenda, 7);
+    const dias = [
+      { data: "2026-12-18", horarios: ["09:00", "14:30", "15:00", "16:00"] },
+      { data: "2026-12-19", horarios: ["10:00", "11:00"] },
+      { data: "2026-12-21", horarios: ["10:00"] },
+    ];
+    expect(semOcupados(dias, ocupados, 30)).toEqual([
+      { data: "2026-12-18", horarios: ["09:00", "14:30", "16:00"] },
+      { data: "2026-12-19", horarios: ["11:00"] },
+    ]);
+    // Consulta de 60 min às 14:30 invade o paciente das 15:00.
+    expect(semOcupados([{ data: "2026-12-18", horarios: ["14:30"] }], ocupados, 60)).toEqual([]);
+  });
+});

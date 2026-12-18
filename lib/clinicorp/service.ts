@@ -16,6 +16,8 @@ import {
   lerAgendamentos,
   lerConfig,
   lerHorariosLivres,
+  lerOcupados,
+  semOcupados,
   pacienteDaResposta,
   somarDias,
   somarMinutos,
@@ -218,17 +220,33 @@ export async function horariosLivres(
   const ate = filtro.ate && filtro.ate < ultimoDia ? filtro.ate : ultimoDia;
   if (de > ate) return [];
   const profissionais = config.profissionais.filter((p) => !filtro.profissionalId || p.id === filtro.profissionalId);
+  // A agenda REAL do período: a disponibilidade da Clinicorp pode devolver horário
+  // que já tem paciente (encaixe/cadeira). Tudo que está marcado sai da oferta.
+  // Se esta leitura falhar, nada é oferecido (melhor "a equipe confirma" que horário tomado).
+  const agendaDoPeriodo = await pedirAClinicorp<unknown>(conexao.creds, "GET", "appointment/list", {
+    consulta: {
+      from: de,
+      to: ate,
+      subscriber_id: conexao.subscriberId,
+      businessId: config.clinica_id,
+      includeAssigns: "true",
+    },
+  });
   const resultado = [];
   for (const prof of profissionais) {
     const bruto = await pedirAClinicorp<unknown>(conexao.creds, "GET", "business/list_available_times", {
       consulta: { professionalId: prof.id, clinicId: config.clinica_id, fromDate: dataCompacta(de), toDate: dataCompacta(ate) },
     });
-    const dias = filtrarPelaRegra(lerHorariosLivres(bruto), {
-      hojeData: local.data,
-      agoraHora: local.hora,
-      antecedenciaHoras: config.antecedencia_horas,
-      ultimoDia: ate,
-    });
+    const dias = semOcupados(
+      filtrarPelaRegra(lerHorariosLivres(bruto), {
+        hojeData: local.data,
+        agoraHora: local.hora,
+        antecedenciaHoras: config.antecedencia_horas,
+        ultimoDia: ate,
+      }),
+      lerOcupados(agendaDoPeriodo, prof.id),
+      config.duracao_min,
+    );
     resultado.push({ profissional: prof, dias });
   }
   return resultado;
