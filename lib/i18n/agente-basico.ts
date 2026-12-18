@@ -140,4 +140,10 @@ export const TEXTOS_AGENTE_BASICO = {
   "Conecte a agenda da Clinicorp para o agente marcar consultas direto na agenda da clínica.": { es: "Conecta la agenda de Clinicorp para que el agente agende citas directamente en la agenda de la clínica." },
   "Nenhum canal conectado ainda. Conecte um WhatsApp, Instagram ou Messenger e volte para publicar.": { es: "Ningún canal conectado todavía. Conecta un WhatsApp, Instagram o Messenger y vuelve para publicar." },
   "Conectar canal": { es: "Conectar canal" },
+  "O agente nunca faz encaixe: ele só oferece horários do atendimento abaixo que estejam totalmente livres na agenda da Clinicorp (sem consulta, evento ou bloqueio). Encaixes ficam com a recepção.": { es: "El agente nunca hace sobreturnos: solo ofrece horarios de la atención de abajo que estén totalmente libres en la agenda de Clinicorp (sin cita, evento o bloqueo). Los sobreturnos quedan con la recepción." },
+  "Horários de atendimento": { es: "Horarios de atención" },
+  "Os dias e horários em que o agente pode oferecer consulta. Use \"+ intervalo\" para separar o almoço.": { es: "Los días y horarios en que el agente puede ofrecer citas. Usa \"+ intervalo\" para separar el almuerzo." },
+  "Remover intervalo": { es: "Quitar intervalo" },
+  "+ intervalo": { es: "+ intervalo" },
+  "Oferecer só horários cheios (ex.: 09:00, 10:00)": { es: "Ofrecer solo horas en punto (ej.: 09:00, 10:00)" },
 } as const;

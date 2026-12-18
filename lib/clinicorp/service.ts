@@ -15,7 +15,7 @@ import {
   filtrarPelaRegra,
   lerAgendamentos,
   lerConfig,
-  lerHorariosLivres,
+  vagasDoExpediente,
   lerOcupados,
   semOcupados,
   pacienteDaResposta,
@@ -233,12 +233,18 @@ export async function horariosLivres(
     },
   });
   const resultado = [];
+  // As vagas saem do HORÁRIO DE ATENDIMENTO configurado no LCX OS; a agenda real
+  // da Clinicorp (acima) tira tudo que já está marcado. Encaixe é só da recepção.
+  const expediente = vagasDoExpediente({
+    de,
+    ate,
+    horarios: config.horarios,
+    duracaoMin: config.duracao_min,
+    apenasHorasCheias: config.apenas_horas_cheias,
+  });
   for (const prof of profissionais) {
-    const bruto = await pedirAClinicorp<unknown>(conexao.creds, "GET", "business/list_available_times", {
-      consulta: { professionalId: prof.id, clinicId: config.clinica_id, fromDate: dataCompacta(de), toDate: dataCompacta(ate) },
-    });
     const dias = semOcupados(
-      filtrarPelaRegra(lerHorariosLivres(bruto), {
+      filtrarPelaRegra(expediente, {
         hojeData: local.data,
         agoraHora: local.hora,
         antecedenciaHoras: config.antecedencia_horas,

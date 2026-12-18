@@ -74,7 +74,7 @@ describe("paciente e agendamentos", () => {
   });
 
   it("configuração inválida volta ao padrão seguro (nenhum profissional = não agenda)", () => {
-    expect(lerConfig({ duracao_min: -1 })).toMatchObject({ profissionais: [], duracao_min: 30, antecedencia_horas: 2 });
+    expect(lerConfig({ duracao_min: -1 })).toMatchObject({ profissionais: [], duracao_min: 60, antecedencia_horas: 2 });
   });
 });
 
@@ -129,5 +129,26 @@ describe("horário ocupado nunca é oferecido", () => {
     ]);
     // Consulta de 60 min às 14:30 invade o paciente das 15:00.
     expect(semOcupados([{ data: "2026-12-18", horarios: ["14:30"] }], ocupados, 60)).toEqual([]);
+  });
+});
+
+describe("vagas do horário de atendimento", () => {
+  it("fatia o expediente pela duração, respeita o almoço e os dias da semana", async () => {
+    const { vagasDoExpediente, lerConfig } = await import("@/lib/clinicorp/agenda");
+    const vagas = vagasDoExpediente({
+      de: "2026-12-18", // sexta
+      ate: "2026-12-20", // domingo
+      horarios: [
+        { dia: 5, inicio: "08:00", fim: "12:00" },
+        { dia: 5, inicio: "13:30", fim: "16:00" },
+      ],
+      duracaoMin: 60,
+      apenasHorasCheias: false,
+    });
+    expect(vagas).toEqual([{ data: "2026-12-18", horarios: ["08:00", "09:00", "10:00", "11:00", "13:30", "14:30"] }]);
+    const cheias = vagasDoExpediente({ de: "2026-12-18", ate: "2026-12-18", horarios: [{ dia: 5, inicio: "13:30", fim: "16:00" }], duracaoMin: 30, apenasHorasCheias: true });
+    expect(cheias).toEqual([{ data: "2026-12-18", horarios: ["14:00", "15:00"] }]);
+    // Config antiga (sem horários) ganha o padrão seg–sex 08–18 e não se perde.
+    expect(lerConfig({ clinica_id: 3, duracao_min: 60 }).horarios).toHaveLength(5);
   });
 });

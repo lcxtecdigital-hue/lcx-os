@@ -206,6 +206,9 @@ export function ClinicorpClient({ inicial, podeConfigurar }: { inicial: EstadoDa
             )}
           </div>
 
+          <p className="text-xs text-muted-foreground">
+            {t("O agente nunca faz encaixe: ele só oferece horários do atendimento abaixo que estejam totalmente livres na agenda da Clinicorp (sem consulta, evento ou bloqueio). Encaixes ficam com a recepção.")}
+          </p>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1">
               <Label htmlFor="clinicorp-duracao">{t("Duração da consulta (min)")}</Label>
@@ -242,6 +245,13 @@ export function ClinicorpClient({ inicial, podeConfigurar }: { inicial: EstadoDa
             </div>
           </div>
 
+          <HorariosDeAtendimento
+            horarios={config.horarios}
+            apenasHorasCheias={config.apenas_horas_cheias}
+            onChange={(horarios) => setConfig({ ...config, horarios })}
+            onHorasCheias={(v) => setConfig({ ...config, apenas_horas_cheias: v })}
+          />
+
           <div className="space-y-1">
             <Label htmlFor="clinicorp-procedimento">{t("Procedimento gravado no agendamento (opcional)")}</Label>
             <Input
@@ -266,6 +276,95 @@ export function ClinicorpClient({ inicial, podeConfigurar }: { inicial: EstadoDa
           </div>
         </Card>
       )}
+    </div>
+  );
+}
+
+const DIAS: Array<{ dia: number; curto: string; longo: string }> = [
+  { dia: 1, curto: "Seg", longo: "Segunda-feira" },
+  { dia: 2, curto: "Ter", longo: "Terça-feira" },
+  { dia: 3, curto: "Qua", longo: "Quarta-feira" },
+  { dia: 4, curto: "Qui", longo: "Quinta-feira" },
+  { dia: 5, curto: "Sex", longo: "Sexta-feira" },
+  { dia: 6, curto: "Sáb", longo: "Sábado" },
+  { dia: 0, curto: "Dom", longo: "Domingo" },
+];
+
+/** Horário de atendimento por dia, com mais de um intervalo (ex.: almoço). */
+function HorariosDeAtendimento({
+  horarios,
+  apenasHorasCheias,
+  onChange,
+  onHorasCheias,
+}: {
+  horarios: ConfigClinicorp["horarios"];
+  apenasHorasCheias: boolean;
+  onChange: (h: ConfigClinicorp["horarios"]) => void;
+  onHorasCheias: (v: boolean) => void;
+}) {
+  const t = useT();
+  const rotulo: Record<string, string> = {
+    Seg: t("Seg"), Ter: t("Ter"), Qua: t("Qua"), Qui: t("Qui"), Sex: t("Sex"), Sáb: t("Sáb"), Dom: t("Dom"),
+    "Segunda-feira": t("Segunda-feira"), "Terça-feira": t("Terça-feira"), "Quarta-feira": t("Quarta-feira"),
+    "Quinta-feira": t("Quinta-feira"), "Sexta-feira": t("Sexta-feira"), Sábado: t("Sábado"), Domingo: t("Domingo"),
+  };
+  const doDia = (dia: number) => horarios.map((h, i) => ({ ...h, i })).filter((h) => h.dia === dia);
+  const alternarDia = (dia: number) =>
+    onChange(
+      doDia(dia).length > 0
+        ? horarios.filter((h) => h.dia !== dia)
+        : [...horarios, { dia, inicio: "08:00", fim: "18:00" }],
+    );
+  const mudar = (i: number, campo: "inicio" | "fim", valor: string) =>
+    onChange(horarios.map((h, j) => (j === i ? { ...h, [campo]: valor } : h)));
+  const remover = (i: number) => onChange(horarios.filter((_, j) => j !== i));
+  const acrescentar = (dia: number) => onChange([...horarios, { dia, inicio: "13:00", fim: "18:00" }]);
+
+  return (
+    <div className="space-y-3" data-testid="horarios-de-atendimento">
+      <div>
+        <Label>{t("Horários de atendimento")}</Label>
+        <p className="text-xs text-muted-foreground">
+          {t("Os dias e horários em que o agente pode oferecer consulta. Use \"+ intervalo\" para separar o almoço.")}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {DIAS.map((d) => (
+          <button
+            key={d.dia}
+            type="button"
+            aria-pressed={doDia(d.dia).length > 0}
+            onClick={() => alternarDia(d.dia)}
+            className={`h-9 w-11 rounded-full border text-xs font-medium ${
+              doDia(d.dia).length > 0 ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"
+            }`}
+          >
+            {rotulo[d.curto]}
+          </button>
+        ))}
+      </div>
+      {DIAS.filter((d) => doDia(d.dia).length > 0).map((d) => (
+        <div key={d.dia} className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="w-28 shrink-0">{rotulo[d.longo]}</span>
+          {doDia(d.dia).map((h) => (
+            <span key={h.i} className="flex items-center gap-1">
+              <Input type="time" className="h-8 w-24" value={h.inicio} onChange={(e) => mudar(h.i, "inicio", e.target.value)} />
+              <span>–</span>
+              <Input type="time" className="h-8 w-24" value={h.fim} onChange={(e) => mudar(h.i, "fim", e.target.value)} />
+              <Button type="button" variant="ghost" size="sm" onClick={() => remover(h.i)} aria-label={t("Remover intervalo")}>
+                ×
+              </Button>
+            </span>
+          ))}
+          <Button type="button" variant="outline" size="sm" onClick={() => acrescentar(d.dia)}>
+            {t("+ intervalo")}
+          </Button>
+        </div>
+      ))}
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={apenasHorasCheias} onChange={(e) => onHorasCheias(e.target.checked)} />
+        {t("Oferecer só horários cheios (ex.: 09:00, 10:00)")}
+      </label>
     </div>
   );
 }

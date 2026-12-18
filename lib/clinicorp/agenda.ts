@@ -19,7 +19,7 @@ export const configClinicorpSchema = z.object({
     .max(50)
     .default([]),
   /** Duração da consulta que o agente marca, em minutos. */
-  duracao_min: z.number().int().min(5).max(480).default(30),
+  duracao_min: z.number().int().min(5).max(480).default(60),
   /** Não oferece horário que começa antes de agora + N horas. */
   antecedencia_horas: z.number().int().min(0).max(168).default(2),
   /** Oferece horários só nos próximos N dias. */
@@ -28,6 +28,25 @@ export const configClinicorpSchema = z.object({
   categoria_id: z.number().int().positive().nullable().default(null),
   /** Texto do procedimento gravado no agendamento (opcional), ex.: "Avaliação". */
   procedimento: z.string().max(200).nullable().default(null),
+  /**
+   * HORÁRIO DE ATENDIMENTO que o agente pode oferecer, definido no LCX OS (e não
+   * a "disponibilidade" calculada pela Clinicorp). Cada item é um intervalo de um
+   * dia da semana (0 = domingo … 6 = sábado); mais de um intervalo no mesmo dia
+   * separa o almoço. As vagas saem daqui, e tudo que está marcado na agenda real
+   * da Clinicorp (consulta, evento, bloqueio) é tirado antes de oferecer.
+   */
+  horarios: z
+    .array(
+      z.object({
+        dia: z.number().int().min(0).max(6),
+        inicio: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+        fim: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      }),
+    )
+    .max(28)
+    .default([1, 2, 3, 4, 5].map((dia) => ({ dia, inicio: "08:00", fim: "18:00" }))),
+  /** Só oferece horários cheios (09:00, 10:00…). */
+  apenas_horas_cheias: z.boolean().default(false),
 });
 export type ConfigClinicorp = z.infer<typeof configClinicorpSchema>;
 
@@ -248,4 +267,43 @@ export function semOcupados(dias: DiaLivre[], ocupados: Ocupado[], duracaoMin: n
       };
     })
     .filter((d) => d.horarios.length > 0);
+}
+
+
+/** Dia da semana (0 = domingo) de uma data `YYYY-MM-DD`. */
+export function diaDaSemana(iso: string): number {
+  const [a, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(a!, (m ?? 1) - 1, d ?? 1)).getUTCDay();
+}
+
+/**
+ * As vagas do HORÁRIO DE ATENDIMENTO entre duas datas: cada intervalo do dia é
+ * fatiado pela duração da consulta, e só entra a vaga que TERMINA dentro dele.
+ */
+export function vagasDoExpediente(input: {
+  de: string;
+  ate: string;
+  horarios: ConfigClinicorp["horarios"];
+  duracaoMin: number;
+  apenasHorasCheias: boolean;
+}): DiaLivre[] {
+  const dias: DiaLivre[] = [];
+  for (let data = input.de, i = 0; data <= input.ate && i < 120; data = somarDias(data, 1), i++) {
+    const semana = diaDaSemana(data);
+    const inicios = new Set<number>();
+    for (const faixa of input.horarios.filter((h) => h.dia === semana)) {
+      const fim = minutosDe(faixa.fim);
+      for (let t = minutosDe(faixa.inicio); t + input.duracaoMin <= fim; t += input.duracaoMin) {
+        if (input.apenasHorasCheias && t % 60 !== 0) continue;
+        inicios.add(t);
+      }
+    }
+    if (inicios.size > 0) {
+      dias.push({
+        data,
+        horarios: [...inicios].sort((a, b) => a - b).map((t) => `${pad(Math.floor(t / 60))}:${pad(t % 60)}`),
+      });
+    }
+  }
+  return dias;
 }
