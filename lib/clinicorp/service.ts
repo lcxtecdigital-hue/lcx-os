@@ -16,7 +16,8 @@ import {
   lerAgendamentos,
   lerConfig,
   vagasDoExpediente,
-  lerOcupados,
+  itensDaAgenda,
+  ocupadosDoProfissional,
   semOcupados,
   pacienteDaResposta,
   somarDias,
@@ -232,6 +233,21 @@ export async function horariosLivres(
       includeAssigns: "true",
     },
   });
+  const itensAtivos = itensDaAgenda(agendaDoPeriodo);
+  // Agenda ilegível OU vazia no período inteiro: não há como garantir que a leitura
+  // pegou as consultas (uma clínica em funcionamento tem agenda). Nada é oferecido;
+  // a tela "Conferir a agenda" mostra a contagem para investigar.
+  if (itensAtivos === null || itensAtivos.length === 0) {
+    logger.warn("clinicorp: agenda do período ilegível", { formato: formatoDaResposta(agendaDoPeriodo) });
+    throw new ErroClinicorp(200, "agenda_ilegivel");
+  }
+  const idsDaAgenda = new Set(itensAtivos.map((i) => i.dono).filter((d): d is number => d !== null));
+  const casaPorProfissional = config.profissionais.some((p) => idsDaAgenda.has(p.id));
+  if (itensAtivos.length > 0 && !casaPorProfissional) {
+    logger.warn("clinicorp: ids dos profissionais não casam com a agenda — bloqueando por todos", {
+      formato: formatoDaResposta(agendaDoPeriodo),
+    });
+  }
   const resultado = [];
   // As vagas saem do HORÁRIO DE ATENDIMENTO configurado no LCX OS; a agenda real
   // da Clinicorp (acima) tira tudo que já está marcado. Encaixe é só da recepção.
@@ -250,7 +266,7 @@ export async function horariosLivres(
         antecedenciaHoras: config.antecedencia_horas,
         ultimoDia: ate,
       }),
-      lerOcupados(agendaDoPeriodo, prof.id),
+      ocupadosDoProfissional(itensAtivos, prof.id, casaPorProfissional),
       config.duracao_min,
     );
     resultado.push({ profissional: prof, dias });
@@ -344,4 +360,48 @@ export async function cancelar(conexao: ConexaoClinicorp, agendamentoId: number)
   await pedirAClinicorp(conexao.creds, "POST", "appointment/cancel_appointment", {
     corpo: { subscriber_id: conexao.subscriberId, id: String(agendamentoId) },
   });
+}
+
+export interface ConferenciaDaAgenda {
+  de: string;
+  ate: string;
+  itensLidos: number;
+  semProfissional: number;
+  idsCasam: boolean;
+  formato: string;
+  profissionais: Array<{ nome: string; itensNaAgenda: number; horariosOferecidos: string[] }>;
+}
+
+/**
+ * Diagnóstico para a TELA: quantos itens a agenda devolveu (só contagens, nunca
+ * nome de paciente) e quais horários o agente ofereceria — para conferir lado a
+ * lado com a agenda da Clinicorp.
+ */
+export async function conferirAgenda(conexao: ConexaoClinicorp, agora: Date = new Date()): Promise<ConferenciaDaAgenda> {
+  const { config } = conexao;
+  if (!config.clinica_id) throw new ErroClinicorp(0, "sem_clinica");
+  const local = agoraNoFuso(FUSO_DA_CLINICA_PADRAO, agora);
+  const de = local.data;
+  const ate = somarDias(local.data, Math.min(config.dias_a_frente, 7));
+  const bruto = await pedirAClinicorp<unknown>(conexao.creds, "GET", "appointment/list", {
+    consulta: { from: de, to: ate, subscriber_id: conexao.subscriberId, businessId: config.clinica_id, includeAssigns: "true" },
+  });
+  const itens = itensDaAgenda(bruto) ?? [];
+  const ids = new Set(itens.map((i) => i.dono).filter((d): d is number => d !== null));
+  const livres = await horariosLivres(conexao, { de, ate }, agora).catch(() => []);
+  return {
+    de,
+    ate,
+    itensLidos: itens.length,
+    semProfissional: itens.filter((i) => i.dono === null).length,
+    idsCasam: config.profissionais.some((p) => ids.has(p.id)),
+    formato: formatoDaResposta(bruto),
+    profissionais: config.profissionais.map((p) => ({
+      nome: p.nome,
+      itensNaAgenda: itens.filter((i) => i.dono === p.id).length,
+      horariosOferecidos: (livres.find((l) => l.profissional.id === p.id)?.dias ?? [])
+        .flatMap((d) => d.horarios.map((h) => `${d.data.split("-").reverse().slice(0, 2).join("/")} ${h}`))
+        .slice(0, 20),
+    })),
+  };
 }

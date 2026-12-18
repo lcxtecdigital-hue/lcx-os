@@ -152,3 +152,22 @@ describe("vagas do horário de atendimento", () => {
     expect(lerConfig({ clinica_id: 3, duracao_min: 60 }).horarios).toHaveLength(5);
   });
 });
+
+describe("agenda real em formatos variados", () => {
+  it("hora sem zero à esquerda, ISO, número; lista embrulhada; ids que não casam bloqueiam tudo", async () => {
+    const { itensDaAgenda, ocupadosDoProfissional, semOcupados, minutosFlex } = await import("@/lib/clinicorp/agenda");
+    expect(minutosFlex("9:00")).toBe(540);
+    expect(minutosFlex("09:00:00")).toBe(540);
+    expect(minutosFlex(900)).toBe(540);
+    expect(minutosFlex("2026-12-21T09:30:00")).toBe(570);
+    const itens = itensDaAgenda({ items: [{ AtomicDate: 20261221, fromTime: "9:00", toTime: "10:00", Dentist_PersonId: 555 }] })!;
+    expect(itens).toHaveLength(1);
+    // Profissional configurado com id 7, agenda com 555: não casa → ocupa para todos.
+    const dias = [{ data: "2026-12-21", horarios: ["09:00", "14:00"] }];
+    expect(semOcupados(dias, ocupadosDoProfissional(itens, 7, false), 60)).toEqual([{ data: "2026-12-21", horarios: ["14:00"] }]);
+    // Hora ilegível: o dia inteiro fica ocupado.
+    const semHora = itensDaAgenda([{ AtomicDate: 20261221, fromTime: "??", Dentist_PersonId: 7 }])!;
+    expect(semOcupados(dias, ocupadosDoProfissional(semHora, 7, true), 60)).toEqual([]);
+    expect(itensDaAgenda("erro")).toBeNull();
+  });
+});

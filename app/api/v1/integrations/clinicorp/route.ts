@@ -19,6 +19,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { configClinicorpSchema } from "@/lib/clinicorp/agenda";
 import {
   carregarConexao,
+  conferirAgenda,
   descobrirConta,
   estadoDaConexao,
   removerConexao,
@@ -42,6 +43,7 @@ const postSchema = z.discriminatedUnion("acao", [
     token: z.string().trim().min(1).max(4096),
   }),
   z.strictObject({ acao: z.literal("descobrir") }),
+  z.strictObject({ acao: z.literal("conferir") }),
 ]);
 
 async function desligado(): Promise<boolean> {
@@ -97,6 +99,7 @@ export async function POST(req: Request) {
     }
     const conexao = await carregarConexao(auth.org.orgId);
     if (!conexao) return fail("nao_conectada", "Conecte a Clinicorp primeiro.", 409, { requestId, headers });
+    if (parsed.data.acao === "conferir") return ok(await conferirAgenda(conexao), { requestId, headers });
     const conta = await descobrirConta(conexao.creds);
     return ok({ clinicas: conta.clinicas, profissionais: conta.profissionais }, { requestId, headers });
   } catch (e) {

@@ -208,48 +208,83 @@ export interface Ocupado {
 
 const marcado = (v: unknown) => typeof v === "string" && v.trim().toUpperCase() === "X";
 
+/** Hora em qualquer formato que a API devolva ("9:00", "09:00:00", "0900", 900) → minutos, ou `null`. */
+export function minutosFlex(v: unknown): number | null {
+  if (typeof v === "number" && Number.isFinite(v)) {
+    const h = Math.floor(v / 100);
+    const m = v % 100;
+    return h >= 0 && h < 24 && m >= 0 && m < 60 ? h * 60 + m : null;
+  }
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  const iso = t.match(/T(\d{2}):(\d{2})/);
+  const m = iso ?? t.match(/^(\d{1,2})(?::|h)?(\d{2})?/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = m[2] === undefined ? 0 : Number(m[2]);
+  return h >= 0 && h < 24 && min >= 0 && min < 60 ? h * 60 + min : null;
+}
+
+/** A lista de itens dentro da resposta (lista crua, ou a primeira lista dentro do objeto). `null` = ilegível. */
+export function listaDaResposta(resposta: unknown): unknown[] | null {
+  if (Array.isArray(resposta)) return resposta;
+  if (resposta && typeof resposta === "object") {
+    for (const v of Object.values(resposta as Record<string, unknown>)) if (Array.isArray(v)) return v;
+  }
+  return null;
+}
+
+/** Um item ativo da agenda: data, intervalo e o profissional (ou `null` = da unidade / sem dono). */
+export interface ItemDaAgenda extends Ocupado {
+  dono: number | null;
+}
+
 /**
- * A agenda do período (`appointment/list` com `includeAssigns`) → o que ocupa o
- * profissional. Entram: agendamentos não desmarcados/excluídos DELE, e eventos ou
- * compromissos dele OU da unidade (evento sem `Dentist_PersonId` vale para todos).
- * Dia inteiro (`AllDay = X`) ocupa o dia todo. Na dúvida, ocupa: oferecer horário
- * tomado é o pior erro possível aqui.
+ * A agenda do período (`appointment/list` com `includeAssigns`) → itens ATIVOS.
+ * Desmarcado/excluído fica de fora. Dia inteiro ocupa o dia todo. Item com data
+ * mas sem hora legível ocupa O DIA TODO — na dúvida, ocupa: oferecer horário
+ * tomado é o pior erro possível aqui. `null` = resposta ilegível (quem chama recusa).
  */
-export function lerOcupados(resposta: unknown, profissionalId: number): Ocupado[] {
-  const lista = Array.isArray(resposta)
-    ? resposta
-    : Array.isArray((resposta as { data?: unknown } | null)?.data)
-      ? (resposta as { data: unknown[] }).data
-      : [];
-  const out: Ocupado[] = [];
+export function itensDaAgenda(resposta: unknown): ItemDaAgenda[] | null {
+  const lista = listaDaResposta(resposta);
+  if (lista === null) return null;
+  const out: ItemDaAgenda[] = [];
   for (const item of lista) {
     if (!item || typeof item !== "object") continue;
     const o = item as Record<string, unknown>;
-    if (marcado(o.Canceled) || marcado(o.Deleted)) continue;
-    const dono = Number(o.Dentist_PersonId);
-    const temDono = Number.isFinite(dono) && dono > 0;
-    const tipo = String(o.ItemType ?? "").toUpperCase();
-    const ehEventoOuCompromisso = tipo === "EVENT" || tipo === "ASSIGN";
-    if (temDono && dono !== profissionalId) continue;
-    // Sem profissional: evento da UNIDADE (ocupa todos) ou item que não dá para
-    // atribuir — nos dois casos, ocupa.
-    void ehEventoOuCompromisso;
+    if (marcado(o.Canceled) || marcado(o.Deleted) || o.Canceled === true || o.Deleted === true) continue;
+    const donoBruto = Number(o.Dentist_PersonId ?? o.DentistPersonId ?? o.professionalId);
+    const dono = Number.isFinite(donoBruto) && donoBruto > 0 ? donoBruto : null;
     const data =
       dataIsoDeCompacta(o.AtomicDate) ??
-      (typeof o.date === "string" && /^\d{4}-\d{2}-\d{2}/.test(o.date) ? o.date.slice(0, 10) : null);
+      (typeof o.date === "string" && /^\d{4}-\d{2}-\d{2}/.test(o.date) ? o.date.slice(0, 10) : null) ??
+      (typeof o.Date === "string" && /^\d{4}-\d{2}-\d{2}/.test(o.Date) ? o.Date.slice(0, 10) : null);
     if (!data) continue;
-    if (marcado(o.AllDay)) {
-      out.push({ data, inicio: 0, fim: 24 * 60 });
+    const a = minutosFlex(o.fromTime ?? o.FromTime);
+    const b = minutosFlex(o.toTime ?? o.ToTime);
+    if (marcado(o.AllDay) || a === null || b === null) {
+      out.push({ data, inicio: 0, fim: 24 * 60, dono });
       continue;
     }
-    const de = typeof o.fromTime === "string" ? o.fromTime.slice(0, 5) : "";
-    const ate = typeof o.toTime === "string" ? o.toTime.slice(0, 5) : "";
-    if (!horaValida(de) || !horaValida(ate)) continue;
-    const a = minutosDe(de);
-    const b = minutosDe(ate);
-    out.push({ data, inicio: Math.min(a, b), fim: Math.max(a, b) === Math.min(a, b) ? Math.min(a, b) + 1 : Math.max(a, b) });
+    const ini = Math.min(a, b);
+    const fim = Math.max(a, b);
+    out.push({ data, inicio: ini, fim: fim === ini ? ini + 1 : fim, dono });
   }
   return out;
+}
+
+/**
+ * O que ocupa UM profissional. Os ids de `list_all_professionals` podem não ser
+ * os `Dentist_PersonId` da agenda: se NENHUM item casa com nenhum profissional
+ * configurado, não dá para separar por pessoa — tudo ocupa (`casaPorProfissional = false`).
+ */
+export function ocupadosDoProfissional(itens: ItemDaAgenda[], profissionalId: number, casaPorProfissional: boolean): Ocupado[] {
+  return itens.filter((i) => !casaPorProfissional || i.dono === null || i.dono === profissionalId);
+}
+
+/** Compatível com o leitor anterior (testes): itens do profissional, sem resposta ilegível. */
+export function lerOcupados(resposta: unknown, profissionalId: number): Ocupado[] {
+  return ocupadosDoProfissional(itensDaAgenda(resposta) ?? [], profissionalId, true);
 }
 
 /** Tira os inícios cuja consulta (início + duração) encosta em algo ocupado. */

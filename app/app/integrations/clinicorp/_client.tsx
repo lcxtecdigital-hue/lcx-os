@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient } from "@/lib/api/client";
 import type { ConfigClinicorp } from "@/lib/clinicorp/agenda";
-import type { EstadoDaConexao } from "@/lib/clinicorp/service";
+import type { ConferenciaDaAgenda, EstadoDaConexao } from "@/lib/clinicorp/service";
 import { useT } from "@/hooks/i18n/useT";
 
 type Item = { id: number; nome: string };
@@ -28,6 +28,19 @@ export function ClinicorpClient({ inicial, podeConfigurar }: { inicial: EstadoDa
   const [clinicas, setClinicas] = React.useState<Item[]>([]);
   const [profissionais, setProfissionais] = React.useState<Item[]>([]);
   const [ocupado, setOcupado] = React.useState<string | null>(null);
+  const [conferencia, setConferencia] = React.useState<ConferenciaDaAgenda | null>(null);
+
+  async function conferir() {
+    setOcupado("conferir");
+    try {
+      const r = await apiClient.post<{ data: ConferenciaDaAgenda }>("/api/v1/integrations/clinicorp", { acao: "conferir" });
+      setConferencia(r.data);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("Não foi possível conferir a agenda."));
+    } finally {
+      setOcupado(null);
+    }
+  }
 
   const carregarListas = React.useCallback(async () => {
     try {
@@ -274,6 +287,45 @@ export function ClinicorpClient({ inicial, podeConfigurar }: { inicial: EstadoDa
               {ocupado === "salvar" ? t("Salvando…") : t("Salvar configuração")}
             </Button>
           </div>
+        </Card>
+      )}
+
+      {estado.conectada && podeConfigurar && (
+        <Card className="space-y-3 p-5" data-testid="conferir-agenda">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold">{t("Conferir a agenda")}</h2>
+              <p className="text-xs text-muted-foreground">
+                {t("Mostra os horários que o agente ofereceria nos próximos dias, já tirando tudo que está marcado na Clinicorp. Compare com a agenda da clínica. Salve a configuração antes.")}
+              </p>
+            </div>
+            <Button variant="outline" disabled={ocupado !== null} onClick={() => void conferir()}>
+              {ocupado === "conferir" ? t("Conferindo…") : t("Conferir agora")}
+            </Button>
+          </div>
+          {conferencia && (
+            <div className="space-y-2 text-sm">
+              <p className="text-xs text-muted-foreground">
+                {t("Itens lidos na agenda")}: {conferencia.itensLidos} · {t("sem profissional")}: {conferencia.semProfissional} ·{" "}
+                {conferencia.idsCasam ? t("profissionais reconhecidos") : t("profissionais NÃO reconhecidos (bloqueando pela agenda inteira)")}
+              </p>
+              {conferencia.itensLidos === 0 && (
+                <p className="text-xs text-destructive">
+                  {t("A Clinicorp não devolveu nenhum item da agenda neste período. Por segurança, o agente NÃO oferece horários até a leitura funcionar. Envie este resultado ao suporte.")}
+                </p>
+              )}
+              {conferencia.profissionais.map((p) => (
+                <div key={p.nome}>
+                  <p className="font-medium">
+                    {p.nome} <span className="text-xs text-muted-foreground">({p.itensNaAgenda} {t("itens na agenda")})</span>
+                  </p>
+                  <p className="text-xs">
+                    {p.horariosOferecidos.length > 0 ? p.horariosOferecidos.join(" · ") : t("Nenhum horário seria oferecido.")}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </Card>
       )}
     </div>
