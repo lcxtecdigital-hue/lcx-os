@@ -36,5 +36,11 @@ describe("segurança da prévia: leituras de cenário não podem virar escrita",
     expect(SCENARIO_READS.has("crm_search_contacts")).toBe(false);
     expect(SCENARIO_READS.has("crm_get_lead")).toBe(false);
     expect(SCENARIO_READS.has("crm_list_leads")).toBe(false);
+    expect(SCENARIO_READS.has("crm_clinicorp_meus_agendamentos")).toBe(false);
+  });
+
+  it("agenda da Clinicorp (profissionais e horários livres) é lida no modo teste, sem contato", () => {
+    expect(SCENARIO_READS.has("crm_clinicorp_profissionais")).toBe(true);
+    expect(SCENARIO_READS.has("crm_clinicorp_horarios_livres")).toBe(true);
   });
 });

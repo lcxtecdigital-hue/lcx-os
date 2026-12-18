@@ -40,6 +40,10 @@ const CODIGOS = new Set<string>([
    */
   "job_settled",
   "JobSettledError",
+  // Recusas do Testar (`preview.ts`): sem elas a tela dizia "internal_error"
+  // para "esta consulta precisa de um contato real" — e quem testa caçava um defeito.
+  "scenario_contact_unavailable",
+  "unknown_preview_tool",
 ]);
 const MOTIVOS_DE_ABORTO = new Set([
   "handoff_tool",

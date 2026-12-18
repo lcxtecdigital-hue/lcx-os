@@ -269,6 +269,11 @@ export const SCENARIO_READS = new Set([
   // em "vou confirmar e te retorno". Dado de contato/lead continua fora daqui.
   'crm_search_products',
   'crm_search_knowledge',
+  // Agenda da Clinicorp (módulo opcional): profissionais e horários livres são da
+  // CLÍNICA, não de um contato. Sem eles o Testar não mostra a agenda real. Os
+  // agendamentos do paciente continuam fora (dado de contato).
+  'crm_clinicorp_profissionais',
+  'crm_clinicorp_horarios_livres',
 ]);
 /**
  * A cadeia do Testar (sandbox): a de produção, com DOIS vetos rebaixados a aviso.
