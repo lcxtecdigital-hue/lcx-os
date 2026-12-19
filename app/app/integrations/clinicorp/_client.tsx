@@ -296,7 +296,7 @@ export function ClinicorpClient({ inicial, podeConfigurar }: { inicial: EstadoDa
             <div>
               <h2 className="text-sm font-semibold">{t("Conferir a agenda")}</h2>
               <p className="text-xs text-muted-foreground">
-                {t("Mostra os horários que o agente ofereceria nos próximos dias, já tirando tudo que está marcado na Clinicorp. Compare com a agenda da clínica. Salve a configuração antes.")}
+                {t("Mostra, dia a dia, os horários que o agente ofereceria no período configurado (\"Oferecer até quantos dias à frente\", até 31), já tirando tudo que está marcado na Clinicorp. Compare com a agenda da clínica. Salve a configuração antes.")}
               </p>
             </div>
             <Button variant="outline" disabled={ocupado !== null} onClick={() => void conferir()}>
@@ -319,9 +319,17 @@ export function ClinicorpClient({ inicial, podeConfigurar }: { inicial: EstadoDa
                   <p className="font-medium">
                     {p.nome} <span className="text-xs text-muted-foreground">({p.itensNaAgenda} {t("itens na agenda")})</span>
                   </p>
-                  <p className="text-xs">
-                    {p.horariosOferecidos.length > 0 ? p.horariosOferecidos.join(" · ") : t("Nenhum horário seria oferecido.")}
-                  </p>
+                  {p.dias.length === 0 ? (
+                    <p className="text-xs">{t("Nenhum horário seria oferecido.")}</p>
+                  ) : (
+                    <div className="mt-1 grid gap-1 text-xs sm:grid-cols-2">
+                      {p.dias.map((d) => (
+                        <p key={d.dia}>
+                          <span className="font-medium">{d.dia}</span>: {d.horarios.join(" · ")}
+                        </p>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

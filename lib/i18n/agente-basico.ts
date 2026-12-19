@@ -148,7 +148,7 @@ export const TEXTOS_AGENTE_BASICO = {
   "Oferecer só horários cheios (ex.: 09:00, 10:00)": { es: "Ofrecer solo horas en punto (ej.: 09:00, 10:00)" },
   "Não foi possível conferir a agenda.": { es: "No fue posible revisar la agenda." },
   "Conferir a agenda": { es: "Revisar la agenda" },
-  "Mostra os horários que o agente ofereceria nos próximos dias, já tirando tudo que está marcado na Clinicorp. Compare com a agenda da clínica. Salve a configuração antes.": { es: "Muestra los horarios que el agente ofrecería en los próximos días, ya quitando todo lo agendado en Clinicorp. Compara con la agenda de la clínica. Guarda la configuración antes." },
+  "Mostra, dia a dia, os horários que o agente ofereceria no período configurado (\"Oferecer até quantos dias à frente\", até 31), já tirando tudo que está marcado na Clinicorp. Compare com a agenda da clínica. Salve a configuração antes.": { es: "Muestra, día a día, los horarios que el agente ofrecería en el período configurado (\"Ofrecer hasta cuántos días adelante\", hasta 31), ya quitando todo lo agendado en Clinicorp. Compara con la agenda de la clínica. Guarda la configuración antes." },
   "Conferir agora": { es: "Revisar ahora" },
   "Itens lidos na agenda": { es: "Elementos leídos en la agenda" },
   "sem profissional": { es: "sin profesional" },

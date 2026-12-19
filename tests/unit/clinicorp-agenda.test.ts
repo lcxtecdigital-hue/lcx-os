@@ -171,3 +171,14 @@ describe("agenda real em formatos variados", () => {
     expect(itensDaAgenda("erro")).toBeNull();
   });
 });
+
+describe("agendar na Clinicorp cabe no turno", () => {
+  it("profissional_id numérico é aceito (antes era recusado como fora da conversa)", async () => {
+    const db = {} as never;
+    await expect(
+      escritaCabeNoTurno(db, "org", "contato", "crm_clinicorp_agendar", { data: "2026-12-21", hora: "14:00", profissional_id: 123 }),
+    ).resolves.toEqual({ permitido: true });
+    const recusa = await escritaCabeNoTurno(db, "org", "contato", "crm_clinicorp_agendar", { profissional_id: "123" });
+    expect(recusa.permitido).toBe(false);
+  });
+});

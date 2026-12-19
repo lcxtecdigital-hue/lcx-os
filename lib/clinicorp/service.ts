@@ -369,7 +369,7 @@ export interface ConferenciaDaAgenda {
   semProfissional: number;
   idsCasam: boolean;
   formato: string;
-  profissionais: Array<{ nome: string; itensNaAgenda: number; horariosOferecidos: string[] }>;
+  profissionais: Array<{ nome: string; itensNaAgenda: number; dias: Array<{ dia: string; horarios: string[] }> }>;
 }
 
 /**
@@ -382,7 +382,7 @@ export async function conferirAgenda(conexao: ConexaoClinicorp, agora: Date = ne
   if (!config.clinica_id) throw new ErroClinicorp(0, "sem_clinica");
   const local = agoraNoFuso(FUSO_DA_CLINICA_PADRAO, agora);
   const de = local.data;
-  const ate = somarDias(local.data, Math.min(config.dias_a_frente, 7));
+  const ate = somarDias(local.data, Math.min(config.dias_a_frente, 31));
   const bruto = await pedirAClinicorp<unknown>(conexao.creds, "GET", "appointment/list", {
     consulta: { from: de, to: ate, subscriber_id: conexao.subscriberId, businessId: config.clinica_id, includeAssigns: "true" },
   });
@@ -399,9 +399,10 @@ export async function conferirAgenda(conexao: ConexaoClinicorp, agora: Date = ne
     profissionais: config.profissionais.map((p) => ({
       nome: p.nome,
       itensNaAgenda: itens.filter((i) => i.dono === p.id).length,
-      horariosOferecidos: (livres.find((l) => l.profissional.id === p.id)?.dias ?? [])
-        .flatMap((d) => d.horarios.map((h) => `${d.data.split("-").reverse().slice(0, 2).join("/")} ${h}`))
-        .slice(0, 20),
+      dias: (livres.find((l) => l.profissional.id === p.id)?.dias ?? []).map((d) => ({
+        dia: d.data.split("-").reverse().slice(0, 2).join("/"),
+        horarios: d.horarios,
+      })),
     })),
   };
 }

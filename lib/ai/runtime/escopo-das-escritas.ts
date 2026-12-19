@@ -86,7 +86,10 @@ export const ESCOPO_DAS_ESCRITAS: Readonly<Record<string, Readonly<Record<string
   crm_amigo_attendance_status: { connection_id: "configuracao", contact_id: "contato", patient_id: "paciente_amigo", attendance_id: "consulta_amigo" },
   // Módulo `clinicorp`: o paciente é sempre o do telefone do contato do turno
   // (o handler acha ou cadastra); o profissional sai da configuração da clínica.
-  crm_clinicorp_agendar: { profissional_id: "configuracao" },
+  // `profissional_id` é NÚMERO da Clinicorp: "configuracao" exige texto (uuid) e
+  // recusava toda marcação como "fora da conversa". O handler confere que o
+  // profissional está liberado na configuração da clínica.
+  crm_clinicorp_agendar: { profissional_id: "externo_conferido_no_handler" },
   crm_clinicorp_cancelar: { agendamento_id: "externo_conferido_no_handler" },
   // ---- agenda ----
   crm_book_appointment: { contact_id: "contato", owner_user_id: "configuracao", space_id: "configuracao" },
