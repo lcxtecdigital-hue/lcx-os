@@ -99,6 +99,22 @@ export async function publishAgentVersion(
     quemPublicou: params.quemPublicou,
   });
 
+  // v1.142.5 — PUBLICAR VALE NA HORA: turnos que estavam guardados por "fora do
+  // horário" voltam para a fila agora. O turno confere o horário de novo com a
+  // versão recém-publicada: se ainda estiver fora, ele mesmo se adia outra vez.
+  try {
+    const { error: filaErr } = await admin
+      .from("job_queue")
+      .update({ run_after: new Date().toISOString(), last_error: null })
+      .eq("organization_id", params.orgId)
+      .eq("status", "pending")
+      .eq("kind", "inbound_turn")
+      .ilike("last_error", "fora do horário%");
+    if (filaErr) console.error("[ai_agents/publish] turnos adiados não liberados", filaErr.message);
+  } catch (err) {
+    console.error("[ai_agents/publish] turnos adiados não liberados", err instanceof Error ? err.message : String(err));
+  }
+
   return {
     ok: true,
     agent_id: row.agent_id,

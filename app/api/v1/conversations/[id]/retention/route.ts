@@ -79,7 +79,7 @@ async function responderRetention(
 ): Promise<Response> {
   const { data: conv, error: convErr } = await supabase
     .from("conversations")
-    .select("id, contact_id, channel_session_id")
+    .select("id, contact_id, channel_session_id, created_at")
     .eq("organization_id", organizationId)
     .eq("id", conversationId)
     .maybeSingle();
@@ -90,7 +90,11 @@ async function responderRetention(
     return fail("not_found", t("Conversation not found."), 404, { requestId });
   }
 
-  const since = new Date(Date.now() - RETENTION_LOOKBACK_MS).toISOString();
+  // Só vetos desta conversa: um aviso de uma conversa antiga (já excluída) do
+  // mesmo número não pode aparecer na conversa nova.
+  const lookback = Date.now() - RETENTION_LOOKBACK_MS;
+  const criadaEm = conv.created_at ? new Date(conv.created_at as string).getTime() : lookback;
+  const since = new Date(Math.max(lookback, criadaEm)).toISOString();
   const { data: traces, error: traceErr } = await supabase
     .from("before_send_traces")
     .select("id, created_at, vetoed_gate, vetoed_code, tipo_envio")

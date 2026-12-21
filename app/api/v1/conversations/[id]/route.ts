@@ -229,5 +229,13 @@ export async function DELETE(_req: NextRequest, ctx: RouteCtx): Promise<Response
     return fail("delete_failed", `Não foi possível excluir a conversa: ${error.message}`, 409, { requestId });
   }
   if (!data || data.length === 0) return fail("not_found", "Conversa não encontrada.", 404, { requestId });
+  // Turnos guardados desta conversa não podem acordar depois e segurar as
+  // mensagens novas do mesmo número.
+  await admin
+    .from("job_queue")
+    .update({ status: "done", last_error: "conversa excluída" })
+    .eq("organization_id", authz.org.orgId)
+    .eq("status", "pending")
+    .eq("payload->>conversation_id", id);
   return ok({ id, excluida: true }, { requestId });
 }
