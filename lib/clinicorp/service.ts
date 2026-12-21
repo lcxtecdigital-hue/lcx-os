@@ -234,11 +234,29 @@ export async function horariosLivres(
       includeAssigns: "true",
     },
   });
-  const itensAtivos = itensDaAgenda(agendaDoPeriodo);
+  let itensAtivos = itensDaAgenda(agendaDoPeriodo);
+  // Período pedido SEM nenhum item (ex.: só o dia 23, que está vazio): pode ser
+  // agenda livre de verdade ou leitura que não pegou nada. A prova é ler uma
+  // janela larga: se a agenda da clínica tem itens nela, a leitura funciona e o
+  // período pedido está mesmo livre.
+  if (itensAtivos !== null && itensAtivos.length === 0) {
+    const prova = await pedirAClinicorp<unknown>(conexao.creds, "GET", "appointment/list", {
+      consulta: {
+        from: somarDias(de, -30),
+        to: somarDias(de, 30),
+        subscriber_id: conexao.subscriberId,
+        businessId: config.clinica_id,
+        includeAssigns: "true",
+      },
+    }).catch(() => null);
+    const itensDaProva = itensDaAgenda(prova);
+    if (itensDaProva !== null && itensDaProva.length > 0) itensAtivos = [];
+    else itensAtivos = null;
+  }
   // Agenda ilegível OU vazia no período inteiro: não há como garantir que a leitura
   // pegou as consultas (uma clínica em funcionamento tem agenda). Nada é oferecido;
   // a tela "Conferir a agenda" mostra a contagem para investigar.
-  if (itensAtivos === null || itensAtivos.length === 0) {
+  if (itensAtivos === null) {
     logger.warn("clinicorp: agenda do período ilegível", { formato: formatoDaResposta(agendaDoPeriodo) });
     throw new ErroClinicorp(200, "agenda_ilegivel");
   }
