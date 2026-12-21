@@ -203,3 +203,31 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx): Promise<Response> 
     throw err;
   }
 }
+
+/**
+ * DELETE /api/v1/conversations/[id] — EXCLUI a conversa e o histórico dela
+ * (mensagens, notas, traços: tudo que pendura na conversa cai em cascata).
+ * Gesto de gestor (manager+), confirmado na tela. O contato continua no CRM.
+ */
+export async function DELETE(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
+  const supportDenied = await requireSupportWrite();
+  if (supportDenied) return supportDenied;
+  const requestId = randomUUID();
+  const { id } = await ctx.params;
+  const authz = await requireRole("manager", { requestId, resource: "conversations" });
+  if (!authz.ok) return authz.response;
+  if (idInvalido(id)) return fail("not_found", "Conversa não encontrada.", 404, { requestId });
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("conversations")
+    .delete()
+    .eq("id", id)
+    .eq("organization_id", authz.org.orgId)
+    .select("id");
+  if (error) {
+    return fail("delete_failed", `Não foi possível excluir a conversa: ${error.message}`, 409, { requestId });
+  }
+  if (!data || data.length === 0) return fail("not_found", "Conversa não encontrada.", 404, { requestId });
+  return ok({ id, excluida: true }, { requestId });
+}

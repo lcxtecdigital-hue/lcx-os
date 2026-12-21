@@ -2,6 +2,7 @@
 import { useState, type RefObject } from "react";
 import { useT } from "@/hooks/i18n/useT";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,7 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { JanelaSelo } from "@/components/inbox/JanelaSelo";
 import { ChannelLogo } from "@/components/inbox/ChannelLogo";
-import { Phone, MagnifyingGlass, DotsThree, Pause, Archive, EyeSlash, UserCircle, UsersThree, Robot, Check, DownloadSimple, CalendarCheck, IdentificationCard } from "@/lib/ui/icons";
+import { Phone, MagnifyingGlass, DotsThree, Pause, Archive, EyeSlash, UserCircle, UsersThree, Robot, Check, DownloadSimple, Trash, CalendarCheck, IdentificationCard } from "@/lib/ui/icons";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { NovaTarefaDaConversa } from "@/components/inbox/NovaTarefaDaConversa";
 import { useClaimConversation } from "@/hooks/inbox/useClaimConversation";
@@ -147,6 +148,24 @@ export function ConversationHeader({
   const [devolverAoFechar, setDevolverAoFechar] = useState(true);
   const [confirmArquivarOpen, setConfirmArquivarOpen] = useState(false);
   const [confirmPessoalOpen, setConfirmPessoalOpen] = useState(false);
+  const router = useRouter();
+  const [excluindo, setExcluindo] = useState(false);
+  async function excluirConversa() {
+    if (!window.confirm("Excluir esta conversa e todo o histórico de mensagens? Isso não pode ser desfeito. O contato continua no CRM.")) return;
+    setExcluindo(true);
+    try {
+      const r = await fetch(`/api/v1/conversations/${conversation.id}`, { method: "DELETE" });
+      if (!r.ok) {
+        const j = await r.json().catch(() => null);
+        window.alert(j?.error?.message ?? "Não foi possível excluir a conversa.");
+        return;
+      }
+      router.push("/app/inbox");
+      router.refresh();
+    } finally {
+      setExcluindo(false);
+    }
+  }
   // O diálogo do convite é do CABEÇALHO, não do item do menu (#3003): um
   // `dialog` modal dentro de um `menu` modal deixa a página inteira aria-hidden
   // enquanto o menu está aberto, e o que vem depois do convite — o avatar de
@@ -903,6 +922,21 @@ export function ConversationHeader({
                     <DownloadSimple size={16} aria-hidden />
                     {t("Exportar conversa")}
                   </a>
+                </DropdownMenuItem>
+              </>
+            )}
+            {(user.is_platform_admin ||
+              (activeOrg != null && ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager)) && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  data-testid="excluir-conversa"
+                  disabled={excluindo}
+                  className="text-red-600"
+                  onSelect={() => void excluirConversa()}
+                >
+                  <Trash size={16} aria-hidden className="mr-2" />
+                  {excluindo ? t("Excluindo...") : t("Excluir conversa")}
                 </DropdownMenuItem>
               </>
             )}

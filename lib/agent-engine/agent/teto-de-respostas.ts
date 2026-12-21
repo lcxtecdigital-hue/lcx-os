@@ -85,7 +85,7 @@ export const CODIGO_DO_TETO_DE_RESPOSTAS = 'teto_de_respostas';
  * (**216** em uma hora) com folga para o cliente. Quem tem um atendimento mais
  * conversado sobe o número no env.
  */
-export const TETO_DE_RESPOSTAS_PADRAO = 20;
+export const TETO_DE_RESPOSTAS_PADRAO = 40;
 
 /**
  * W padrão — largura da janela, em minutos (1 h).

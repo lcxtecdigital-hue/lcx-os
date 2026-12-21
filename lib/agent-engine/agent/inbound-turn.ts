@@ -5668,9 +5668,10 @@ async function executarTurnoDoAgente(
             // v1.142.2 — a confirmação de uma marcação/cancelamento que ACABOU de
             // acontecer neste turno nunca é barrada pelo teto: o paciente precisa
             // saber que o horário foi marcado, e calar aqui jogava a conversa na Fila.
-            ...(tetoDoTurno !== null &&
-            !efeitosDoTurno.produziuEfeito('crm_clinicorp_agendar') &&
-            !efeitosDoTurno.produziuEfeito('crm_clinicorp_cancelar')
+            // v1.142.3 — DESLIGADO: conversa em andamento (resposta a mensagem que o
+            // cliente acabou de mandar) nunca é interrompida por teto de quantidade.
+            // O anti-ban segue valendo para disparos/abordagens, não para atendimento.
+            ...(false as boolean && tetoDoTurno !== null && efeitosDoTurno !== null
               ? {
                   tetoDeRespostas: {
                     conversationId: input.conversationId,
