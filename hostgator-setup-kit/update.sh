@@ -1150,3 +1150,17 @@ if [ -n "$BANCO_INCOMPLETO" ]; then
   c_ylw "  Os avisos completos estão no passo \"Atualizando o banco de dados\", acima."
   orientar_banco_incompleto
 fi
+
+# ── Avisar a tela AGORA (v1.142.7) ───────────────────────────────────────────
+# Rodado à mão (sem o agent.sh por trás), o update terminava e a tela seguia
+# mostrando a versão antiga até a próxima batida do cron (até 5 min) — e um
+# pedido de "Atualizar agora" ficava parado. Uma batida aqui anuncia a versão
+# nova e fecha o pedido que ela já atendeu. Falha aqui é só aviso.
+if [ -z "${DESKCOMM_UPDATE_LOCK_FD:-}" ]; then
+  step "Avisando o LCX OS da versão nova"
+  if bash "$(dirname "$0")/agent.sh" >/dev/null 2>&1; then
+    c_grn "✓ tela atualizada — recarregue o LCX OS"
+  else
+    c_ylw "  não consegui avisar agora; a tela se atualiza sozinha em até 5 minutos"
+  fi
+fi
