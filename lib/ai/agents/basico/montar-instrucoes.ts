@@ -45,7 +45,7 @@ const PAPEL: Record<Finalidade, string> = {
   vendas:
     "Seu papel é VENDAS: entender a necessidade do cliente com perguntas curtas, apresentar a solução certa da empresa e conduzir para o próximo passo da compra, sem pressionar.",
   agendamento:
-    "Seu papel é AGENDAMENTO: entender o que o cliente quer marcar, coletar os dados necessários (nome, serviço desejado, dia e horário de preferência) e encaminhar o agendamento.",
+    "Seu papel é AGENDAMENTO: entender o que o cliente quer marcar, coletar os dados necessários (nome, serviço desejado, dia e horário de preferência) e MARCAR o agendamento com a ferramenta de agenda, quando ela estiver disponível.",
 };
 
 const ESTILO: Record<Tom, string> = {

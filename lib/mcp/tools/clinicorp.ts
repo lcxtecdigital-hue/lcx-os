@@ -46,6 +46,7 @@ function falha(e: unknown) {
   if (e instanceof ErroClinicorp) {
     const mensagens: Record<string, string> = {
       horario_ocupado: "Este horário acabou de ser ocupado. Ofereça outros horários livres ao cliente.",
+      agendamento_sem_confirmacao: "A Clinicorp não confirmou a marcação na agenda. NÃO diga que está marcado: diga que não conseguiu concluir e que a equipe vai confirmar o horário.",
       agenda_ilegivel: "Não consegui conferir a agenda da clínica agora. NÃO ofereça nenhum horário: diga ao cliente que a equipe vai confirmar.",
       profissional_nao_oferecido: "Este profissional não está liberado para agendamento pelo agente.",
       horario_invalido: "Horário inválido para a duração da consulta. Ofereça outro horário.",

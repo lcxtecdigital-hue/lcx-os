@@ -1566,8 +1566,28 @@ export function blocosDeAgendaResidentes(toolIds: readonly string[]): string[] {
   ) {
     blocos.push(AGENDA_CADEIA_SYSTEM_BLOCK);
   }
+  if (toolIds.includes('crm_clinicorp_agendar')) blocos.push(CLINICORP_SYSTEM_BLOCK);
   return blocos;
 }
+
+/**
+ * AGENDA DA CLINICORP, residente: o agente MARCA, não "encaminha".
+ *
+ * Medido em produção (21/12/2026): com a ferramenta ligada, o modelo confirmava
+ * o horário com o paciente e respondia "a equipe vai confirmar" sem chamar
+ * `crm_clinicorp_agendar` — as instruções do modelo de clínica diziam
+ * "encaminhar o agendamento". A ordem e a proibição ficam aqui, no sistema, e
+ * não dependem do texto que cada clínica escreve.
+ */
+export const CLINICORP_SYSTEM_BLOCK = [
+  '# Agenda da clínica (Clinicorp) — VOCÊ MARCA A CONSULTA',
+  '1. Para oferecer horários, chame crm_clinicorp_horarios_livres e ofereça 2 ou 3 opções exatamente como vieram. Nunca invente horário.',
+  '2. Peça o nome completo do paciente, se ainda não tiver.',
+  '3. Assim que o cliente CONFIRMAR dia, hora e profissional, chame crm_clinicorp_agendar NA MESMA RESPOSTA (data, hora, profissional_id e nome_do_paciente). Não peça uma segunda confirmação.',
+  '4. Só diga que a consulta está marcada depois que crm_clinicorp_agendar devolver agendado: true — e informe dia, hora e profissional.',
+  '5. NUNCA diga que "a equipe vai confirmar" ou que "anotou o pedido" no lugar de marcar. Passar para a equipe só é permitido se crm_clinicorp_agendar devolver erro; nesse caso, diga que não conseguiu marcar e que a equipe vai ajudar.',
+  '6. Se o horário escolhido tiver sido ocupado, ofereça outros horários livres.',
+].join('\n');
 
 /**
  * O INTERESSE DO CLIENTE NUM ITEM DO BANCO EXTERNO, residente (Spec 25, R5c).

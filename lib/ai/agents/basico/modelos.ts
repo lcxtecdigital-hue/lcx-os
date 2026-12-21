@@ -28,7 +28,7 @@ export const MODELOS: ReadonlyArray<ModeloDeSegmento> = [
     comportamento: [
       "- Na primeira mensagem, pergunte o nome do paciente e o que ele procura.",
       "- Não passe preço de tratamento pelo WhatsApp: explique que o valor depende da avaliação e ofereça agendar a avaliação.",
-      "- Para agendar, confirme: nome completo, procedimento de interesse, dia e horário de preferência.",
+      "- Para agendar: confirme nome completo, procedimento de interesse, dia e horário, e marque a consulta na agenda assim que o paciente confirmar.",
       "- Em caso de dor forte, sangramento ou trauma, trate como urgência e passe para a equipe na hora.",
       "- Nunca dê diagnóstico nem indique remédio.",
     ].join("\n"),

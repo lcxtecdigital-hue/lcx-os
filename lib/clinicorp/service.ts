@@ -17,6 +17,7 @@ import {
   lerConfig,
   vagasDoExpediente,
   itensDaAgenda,
+  minutosFlex,
   ocupadosDoProfissional,
   semOcupados,
   pacienteDaResposta,
@@ -302,7 +303,8 @@ export async function cadastrarPaciente(
     corpo: {
       subscriber_id: conexao.subscriberId,
       Name: dados.nome,
-      MobilePhone: Number(telefone),
+      // "Celular com DDD, com ou sem DDI (+55)" — texto, como a documentação pede.
+      MobilePhone: dados.telefoneE164,
       ...(dados.email ? { Email: dados.email } : {}),
       IgnoreSameName: "X",
     },
@@ -334,8 +336,9 @@ export async function agendar(
     corpo: {
       Patient_PersonId: pedido.pacienteId,
       PatientName: pedido.nomePaciente,
-      MobilePhone: telefoneParaClinicorp(pedido.telefoneE164) ?? undefined,
-      date: `${pedido.data}T00:00:00.000Z`,
+      MobilePhone: pedido.telefoneE164,
+      // Meia-noite de BRASÍLIA em UTC: `T00:00Z` caía no dia ANTERIOR no horário local.
+      date: `${pedido.data}T03:00:00.000Z`,
       fromTime: pedido.hora,
       toTime: fim,
       Clinic_BusinessId: config.clinica_id,
@@ -346,6 +349,22 @@ export async function agendar(
   });
   const primeiro = Array.isArray(r) ? r[0] : r;
   const id = Number((primeiro as Record<string, unknown> | null)?.id);
+  // PROVA na agenda real: só é "marcado" se a consulta aparece lá, no dia e na
+  // hora pedidos. Sem a prova o agente não pode dizer que marcou.
+  const conferencia = await pedirAClinicorp<unknown>(conexao.creds, "GET", "appointment/list", {
+    consulta: { from: pedido.data, to: pedido.data, subscriber_id: conexao.subscriberId, businessId: config.clinica_id },
+  }).catch(() => null);
+  const inicioMin = minutosFlex(pedido.hora);
+  const apareceu = (itensDaAgenda(conferencia) ?? []).some(
+    (i) => i.data === pedido.data && i.inicio === inicioMin && (i.dono === null || i.dono === prof.id || !config.profissionais.some((p) => p.id === i.dono)),
+  );
+  if (!apareceu) {
+    logger.warn("clinicorp: agendamento enviado mas não apareceu na agenda", {
+      formato: formatoDaResposta(r),
+      conferencia: formatoDaResposta(conferencia),
+    });
+    throw new ErroClinicorp(0, "agendamento_sem_confirmacao");
+  }
   return { id: Number.isInteger(id) && id > 0 ? id : null, inicio: pedido.hora, fim };
 }
 

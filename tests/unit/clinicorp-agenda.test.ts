@@ -182,3 +182,13 @@ describe("agendar na Clinicorp cabe no turno", () => {
     expect(recusa.permitido).toBe(false);
   });
 });
+
+describe("o agente da Clinicorp marca, não encaminha", () => {
+  it("quem tem crm_clinicorp_agendar recebe o bloco que manda marcar e proíbe 'a equipe confirma'", async () => {
+    const { blocosDeAgendaResidentes, CLINICORP_SYSTEM_BLOCK } = await import("@/lib/agent-engine/agent/inbound-turn");
+    expect(blocosDeAgendaResidentes(["crm_clinicorp_horarios_livres", "crm_clinicorp_agendar"])).toContain(CLINICORP_SYSTEM_BLOCK);
+    expect(blocosDeAgendaResidentes(["crm_clinicorp_horarios_livres"])).not.toContain(CLINICORP_SYSTEM_BLOCK);
+    expect(CLINICORP_SYSTEM_BLOCK).toContain("chame crm_clinicorp_agendar");
+    expect(CLINICORP_SYSTEM_BLOCK).toContain("NUNCA diga");
+  });
+});
