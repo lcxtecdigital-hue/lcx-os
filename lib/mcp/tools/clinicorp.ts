@@ -196,8 +196,15 @@ export const crmClinicorpAgendar: McpToolDefinition = {
       };
     try {
       const nome = entrada.data.nome_do_paciente;
-      const existente = await acharPaciente(conexao, contato.telefone);
-      const paciente = existente ?? (await cadastrarPaciente(conexao, { nome, telefoneE164: contato.telefone }));
+      const MARCA = " - (Agendado pela IA)";
+      const semMarca = (x: string) => x.replace(/\s*-\s*\(Agendado pela IA\)\s*$/i, "").trim();
+      const normal = (x: string) => semMarca(x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ");
+      const doTelefone = await acharPaciente(conexao, contato.telefone);
+      // O cadastro do telefone só é "este paciente" se o NOME bate; outro nome
+      // (filho, mãe, cônjuge) vira cadastro próprio. Cadastro novo feito pela IA
+      // já nasce com a marca — é o nome do cadastro que a agenda da Clinicorp mostra.
+      const existente = doTelefone && normal(doTelefone.nome ?? "") === normal(nome) ? doTelefone : null;
+      const paciente = existente ?? (await cadastrarPaciente(conexao, { nome: `${semMarca(nome)}${MARCA}`, telefoneE164: contato.telefone }));
       const r = await agendar(conexao, {
         pacienteId: paciente.id,
         // Nome CONFIRMADO na conversa — é o que a recepção vê na agenda.
