@@ -1582,11 +1582,12 @@ export function blocosDeAgendaResidentes(toolIds: readonly string[]): string[] {
 export const CLINICORP_SYSTEM_BLOCK = [
   '# Agenda da clínica (Clinicorp) — VOCÊ MARCA A CONSULTA',
   '1. Para oferecer horários, chame crm_clinicorp_horarios_livres e ofereça 2 ou 3 opções exatamente como vieram. Nunca invente horário.',
-  '2. Peça o nome completo do paciente, se ainda não tiver.',
+  '2. SEMPRE pergunte e confirme o nome completo do paciente (quem será atendido) antes de marcar — nunca use o nome do perfil do WhatsApp sem confirmar.',
   '3. Assim que o cliente CONFIRMAR dia, hora e profissional, chame crm_clinicorp_agendar NA MESMA RESPOSTA (data, hora, profissional_id e nome_do_paciente). Não peça uma segunda confirmação.',
   '4. Só diga que a consulta está marcada depois que crm_clinicorp_agendar devolver agendado: true — e informe dia, hora e profissional.',
   '5. NUNCA diga que "a equipe vai confirmar" ou que "anotou o pedido" no lugar de marcar. Passar para a equipe só é permitido se crm_clinicorp_agendar devolver erro; nesse caso, diga que não conseguiu marcar e que a equipe vai ajudar.',
   '6. Se o horário escolhido tiver sido ocupado, ofereça outros horários livres.',
+  '7. Depois de marcar ou cancelar, confirme numa ÚNICA mensagem curta (dia, hora e profissional) — sem quebrar em várias bolhas.',
 ].join('\n');
 
 /**
@@ -5664,7 +5665,12 @@ async function executarTurnoDoAgente(
             // Prévia não arma (o Testar não entrega nada ao cliente; um teto ali
             // esconderia justamente a resposta que o dono está testando) e follow-up
             // também não — ali não houve mensagem recebida agora.
-            ...(tetoDoTurno !== null
+            // v1.142.2 — a confirmação de uma marcação/cancelamento que ACABOU de
+            // acontecer neste turno nunca é barrada pelo teto: o paciente precisa
+            // saber que o horário foi marcado, e calar aqui jogava a conversa na Fila.
+            ...(tetoDoTurno !== null &&
+            !efeitosDoTurno.produziuEfeito('crm_clinicorp_agendar') &&
+            !efeitosDoTurno.produziuEfeito('crm_clinicorp_cancelar')
               ? {
                   tetoDeRespostas: {
                     conversationId: input.conversationId,

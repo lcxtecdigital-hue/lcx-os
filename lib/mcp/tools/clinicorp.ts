@@ -167,7 +167,7 @@ export const crmClinicorpAgendar: McpToolDefinition = {
     data: dataIso.describe("Dia confirmado pelo cliente (AAAA-MM-DD)."),
     hora: z.string().describe("Hora de início confirmada (HH:mm), exatamente como veio dos horários livres."),
     profissional_id: z.number().int().positive().describe("Profissional confirmado (id)."),
-    nome_do_paciente: z.string().min(2).max(120).optional().describe("Nome completo de quem será atendido, se o cliente informou."),
+    nome_do_paciente: z.string().min(2).max(120).describe("OBRIGATÓRIO: nome completo do paciente, exatamente como o cliente informou e confirmou na conversa (não use o nome do perfil do WhatsApp)."),
   },
   category: "write",
   // Mesmo piso das escritas de agenda: o agente publicado; pessoa marca pela tela.
@@ -182,20 +182,26 @@ export const crmClinicorpAgendar: McpToolDefinition = {
         data: dataIso,
         hora: z.string().refine(horaValida),
         profissional_id: z.number().int().positive(),
-        nome_do_paciente: z.string().min(2).max(120).optional(),
+        nome_do_paciente: z.string().trim().min(2).max(120).optional(),
       })
       .safeParse(raw);
     if (!entrada.success) return { error: "clinicorp_entrada_invalida", mensagem: "Confira o dia (AAAA-MM-DD), a hora (HH:mm) e o profissional." };
     const conexao = await conexaoDo(ctx);
     if (!conexao) return SEM_CONEXAO;
     if (!contato.telefone) return falha(new ErroClinicorp(0, "sem_telefone"));
+    if (!entrada.data.nome_do_paciente)
+      return {
+        error: "clinicorp_sem_nome_do_paciente",
+        mensagem: "Antes de marcar, pergunte e confirme o nome completo do paciente; depois chame de novo com nome_do_paciente.",
+      };
     try {
-      const nome = entrada.data.nome_do_paciente?.trim() || contato.nome?.trim() || "Paciente";
+      const nome = entrada.data.nome_do_paciente;
       const existente = await acharPaciente(conexao, contato.telefone);
       const paciente = existente ?? (await cadastrarPaciente(conexao, { nome, telefoneE164: contato.telefone }));
       const r = await agendar(conexao, {
         pacienteId: paciente.id,
-        nomePaciente: existente?.nome || nome,
+        // Nome CONFIRMADO na conversa — é o que a recepção vê na agenda.
+        nomePaciente: nome,
         telefoneE164: contato.telefone,
         data: entrada.data.data,
         hora: entrada.data.hora,

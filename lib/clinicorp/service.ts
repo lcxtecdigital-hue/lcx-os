@@ -353,7 +353,9 @@ export async function agendar(
   const r = await pedirAClinicorp<unknown>(conexao.creds, "POST", "appointment/create_appointment_by_api", {
     corpo: {
       Patient_PersonId: pedido.pacienteId,
-      PatientName: pedido.nomePaciente,
+      // O nome NA CONSULTA (não no cadastro do paciente) leva a marca, para a
+      // recepção ver na agenda que foi a IA que marcou.
+      PatientName: `${pedido.nomePaciente.replace(/\s*-\s*\(Agendado pela IA\)\s*$/i, "").trim()} - (Agendado pela IA)`,
       MobilePhone: pedido.telefoneE164,
       // Meia-noite de BRASÍLIA em UTC: `T00:00Z` caía no dia ANTERIOR no horário local.
       date: `${pedido.data}T03:00:00.000Z`,
